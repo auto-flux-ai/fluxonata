@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Formulaires : valeur par defaut d'une liste**
+
+- Formulaires : valeur par defaut d'une liste (ecrite, reprise d'un autre champ, ou d'un emplacement valeur dans un controle), modifiable, suivie tant que la personne n'a pas choisi
+
+## Modifications
+
 **Formulaires : libelle ou valeur d'un element de liste dans les regles**
 
 - Formulaires : {liste.label} et {liste.value} dans les regles (remplissage, textes, valeur composee) ; libelle des listes dynamiques tire des reponses enregistrees du service

@@ -276,7 +276,9 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   if (!spec) return <p className="hint">Contrôle inconnu.</p>;
   /** the sub-fields plugged into a slot get that slot's options: loaded at once (none until the service answered), or searched while typing */
   const plug = (parts: FormField[]): FormField[] =>
-    parts.map((p) => {
+    parts.map((part) => {
+      // a drop-down that takes its default choice from a slot: the slot's value becomes its default (the list applies it, and drops it when it is not offered)
+      const p = part.default_from !== undefined ? { ...part, default: slots[part.default_from]?.value ?? "", default_from: undefined } : part;
       if (p.value_from) {
         const st = slots[p.value_from];
         return st?.locked ? { ...p, locked: true, ...(st.error ? { required: true } : {}) } : p;

@@ -57,6 +57,7 @@ FIELD_KEYS = {
     "help",
     "placeholder",
     "default",
+    "default_from",
     "options",
     "min",
     "max",
@@ -252,6 +253,13 @@ def _check_cross_references(sections) -> dict[str, str]:
             problems.update(formrules.check_rules(field.get("rules"), f"{where}.rules", field, every))
             if "compute" in field and (message := formcalc.check(field["compute"], others)):
                 problems[f"{where}.compute"] = message
+            if isinstance(field.get("default_from"), str) and (
+                (other := others.get(field["default_from"])) is None
+                or other.get("type") not in formcontrols.BOUND_TYPES
+            ):
+                problems[f"{where}.default_from"] = (
+                    f"« {field['default_from']} » n'est pas un autre champ de ce formulaire dont la valeur peut servir par défaut."
+                )
             for slot, other in formcontrols.bound_fields(field).items():
                 if other not in others or others[other].get("type") not in formcontrols.BOUND_TYPES:
                     problems[f"{where}.sources.{slot}.field"] = (
@@ -537,6 +545,31 @@ def _check_dual_list(field: dict, path: str, kind: str) -> dict[str, str]:
     return out
 
 
+DEFAULT_TYPES = (
+    "select",
+    "radio",
+    "combobox",
+)  # the lists that take one value: the ones that may be given a default choice
+
+
+def _check_default(field: dict, path: str, kind: str) -> dict[str, str]:
+    """`default`: the value of the option selected first (a text); `default_from`: the key of another field whose value is taken instead
+    (the other field is checked with the cross references; in a sub-field of a control it is the name of a slot, checked with the control)."""
+    if "default" not in field and "default_from" not in field:
+        return {}
+    if kind not in DEFAULT_TYPES:
+        return {
+            f"{path}.default": "Seules une liste déroulante, des boutons radio ou une liste avec recherche ont une valeur par défaut."
+        }
+    if "default" in field and "default_from" in field:
+        return {f"{path}.default": "Une valeur par défaut est écrite OU reprise d'un autre champ, pas les deux."}
+    if "default" in field and not _text(field["default"], 300):
+        return {f"{path}.default": "Valeur par défaut : un texte de 300 caractères au plus."}
+    if "default_from" in field and not (isinstance(field["default_from"], str) and field["default_from"]):
+        return {f"{path}.default_from": "Valeur par défaut reprise d'un autre champ : indiquez sa clé."}
+    return {}
+
+
 def _check_kind_features(field: dict, path: str, kind: str, found: dict[str, str]) -> dict[str, str]:
     """What depends on the kind of field: custom control, column titles, display, options, columns, visibility, formula."""
     out: dict[str, str] = {}
@@ -549,6 +582,7 @@ def _check_kind_features(field: dict, path: str, kind: str, found: dict[str, str
             "Seul un contrôle personnalisé porte un contrôle, un remplissage et des sources par un service."
         )
     out.update(_check_dual_list(field, path, kind))
+    out.update(_check_default(field, path, kind))
     if kind in CHOICE_TYPES:
         out.update(_check_choices(field, path))
     elif kind != "custom" and ("options" in field or "source" in field):

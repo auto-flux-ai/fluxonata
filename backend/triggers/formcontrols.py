@@ -112,6 +112,8 @@ def _plain(part):
     the real ones, the engine only needs to know that every slot of the nested control is filled."""
     if not isinstance(part, dict):
         return part
+    if "default_from" in part:  # a slot name, not a field of the row: the engine only needs the rest
+        return _plain({k: v for k, v in part.items() if k != "default_from"})
     if "options_from" in part:
         return {**{k: v for k, v in part.items() if k not in ("options_from", "options")}, "type": "text"}
     if "value_from" in part:
@@ -222,7 +224,7 @@ def _compose(slot_map: dict, route):
 
 def plugged_parts(spec, slot: str) -> list[dict]:
     """The sub-fields plugged into a slot, at any depth: directly (`options_from`) or through a nested control (`slot_map`)."""
-    out = [p for p in _subs(spec) if slot in (p.get("options_from"), p.get("value_from"))]
+    out = [p for p in _subs(spec) if slot in (p.get("options_from"), p.get("value_from"), p.get("default_from"))]
     for n in _nested(spec):
         for child, parent in n["slot_map"].items():
             if parent == slot:
@@ -436,30 +438,50 @@ def _check_slots(spec: dict, path: str) -> dict[str, str]:
     return out
 
 
+def _check_default_plug(part: dict, slots: dict) -> str:
+    """`default_from`: a drop-down list whose first choice is the value a slot offers."""
+    slot = part["default_from"]
+    if part.get("type") not in SLOT_PARTS or "value_from" in part:
+        return "« default_from » : liste déroulante, boutons radio ou liste avec recherche."
+    if slot not in slots:
+        return f"Emplacement « {slot} » non déclaré dans les emplacements du contrôle."
+    if slots[slot].get("kind", "list") != "value":
+        return f"L'emplacement « {slot} » donne une liste, pas une valeur : une valeur par défaut est une seule valeur."
+    return ""
+
+
+def _check_options_plug(part: dict, slots: dict) -> str:
+    if "options_from" not in part:
+        return ""
+    if part.get("type") not in SLOT_PARTS or "options" in part:
+        return "« options_from » : liste déroulante, boutons radio ou liste avec recherche, sans options propres."
+    if part["options_from"] not in slots:
+        return f"Emplacement « {part['options_from']} » non déclaré dans les emplacements du contrôle."
+    if slots[part["options_from"]].get("kind", "list") != "list":
+        return f"L'emplacement « {part['options_from']} » donne une valeur, pas une liste : utilisez « value_from »."
+    return ""
+
+
+def _check_value_plug(part: dict, slots: dict) -> str:
+    if "value_from" not in part:
+        return ""
+    if part.get("type") not in VALUE_PARTS or "compute" in part:
+        return "« value_from » : champ texte, texte long, nombre, e-mail ou date, sans calcul."
+    if part["value_from"] not in slots:
+        return f"Emplacement « {part['value_from']} » non déclaré dans les emplacements du contrôle."
+    if slots[part["value_from"]].get("kind", "list") != "value":
+        return f"L'emplacement « {part['value_from']} » donne une liste, pas une valeur : utilisez « options_from »."
+    return ""
+
+
 def _check_plug(part: dict, slots: dict, at: str) -> dict[str, str]:
     """A sub-field takes its options (`options_from`) from a slot that offers a list, or its value (`value_from`) from a slot that offers one value."""
     if "options_from" in part and "value_from" in part:
         return {at: "Un sous-champ prend ses options OU sa valeur d'un emplacement, pas les deux."}
-    if "options_from" in part:
-        if part.get("type") not in SLOT_PARTS or "options" in part:
-            return {
-                at: "« options_from » : liste déroulante, boutons radio ou liste avec recherche, sans options propres."
-            }
-        if part["options_from"] not in slots:
-            return {at: f"Emplacement « {part['options_from']} » non déclaré dans les emplacements du contrôle."}
-        if slots[part["options_from"]].get("kind", "list") != "list":
-            return {
-                at: f"L'emplacement « {part['options_from']} » donne une valeur, pas une liste : utilisez « value_from »."
-            }
-    if "value_from" in part:
-        if part.get("type") not in VALUE_PARTS or "compute" in part:
-            return {at: "« value_from » : champ texte, texte long, nombre, e-mail ou date, sans calcul."}
-        if part["value_from"] not in slots:
-            return {at: f"Emplacement « {part['value_from']} » non déclaré dans les emplacements du contrôle."}
-        if slots[part["value_from"]].get("kind", "list") != "value":
-            return {
-                at: f"L'emplacement « {part['value_from']} » donne une liste, pas une valeur : utilisez « options_from »."
-            }
+    if "default_from" in part and (problem := _check_default_plug(part, slots)):
+        return {at: problem}
+    if problem := _check_options_plug(part, slots) or _check_value_plug(part, slots):
+        return {at: problem}
     return {}
 
 

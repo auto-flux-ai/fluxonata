@@ -6,7 +6,7 @@ import { bands, membersOf, orderedFields, readingOrder, sectionOrder, topFields,
 import { submitView, visibleState, type SubmitView } from "./logic";
 import { waitingFor } from "./serviceParams";
 import { useChartRows } from "./charts/useChartRows";
-import { canLoad, fillValue, type State } from "./rules";
+import { canLoad, fillValue, textOf, type State } from "./rules";
 import { styleProps } from "./style";
 import { isBlock, type FieldOption, type FormDefinition, type FormField, type Layout } from "./types";
 import { Chart } from "./charts/Chart";
@@ -305,6 +305,24 @@ function FieldInput({ field: base, state, value, values, error, disabled: locked
     purgeStale(loaded.options.map((o) => o.value));
   }, [dependent, loading, loadError, loaded.options]);
   const options = state?.options ? loaded.options.filter((o) => (state.options as string[]).includes(o.value)) : loaded.options;
+  // « valeur par défaut » : le choix présélectionné (écrit dans le champ, ou repris d'un autre). Il suit ce champ tant que la personne n'a pas choisi elle-même ;
+  // rien n'est présélectionné quand la liste ne propose pas cette valeur.
+  const wanted = base.default_from !== undefined ? textOf(values[base.default_from]) : (base.default ?? "");
+  const offeredKey = options.map((o) => o.value).join("\u0001");
+  const preselected = useRef<string | undefined>(undefined);
+  const chosenByPerson = useRef(false);
+  const pick = (v: unknown) => { chosenByPerson.current = true; onChange(v); };
+  const applyDefault = useEffectEvent(() => {
+    const defaultable = base.default !== undefined || base.default_from !== undefined;
+    if (!defaultable || lockedByForm || state?.readonly || loading || chosenByPerson.current) return;
+    const have = typeof value === "string" ? value : "";
+    if (have !== "" && have !== preselected.current) return; // a value that is not ours (typed, restored): left alone
+    const want = wanted !== "" && options.some((o) => o.value === wanted) ? wanted : "";
+    if (want !== have) onChange(want);
+    preselected.current = want || undefined;
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: l'événement lit toujours les dernières valeurs ; seuls la valeur voulue et les choix offerts le relancent
+  useEffect(() => applyDefault(), [wanted, offeredKey, loading]);
   const describedBy = [field.help ? `${id}-help` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
   const filled = state?.fill != null || Boolean(base.compute) || Boolean(base.locked);  // filled by a rule: shown, not editable (the server keeps the rule's value)
   const common = { id, disabled: disabled || filled, readOnly: filled || undefined, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined, "aria-required": field.required || undefined };
@@ -318,19 +336,19 @@ function FieldInput({ field: base, state, value, values, error, disabled: locked
     case "email": control = <input {...common} type="email" autoComplete="email" value={text} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />; break;
     case "date": control = <input {...common} type="date" value={text} onChange={(e) => onChange(e.target.value)} />; break;
     case "select": control = (
-      <select {...common} value={text} onChange={(e) => onChange(e.target.value)}>
+      <select {...common} value={text} onChange={(e) => pick(e.target.value)}>
         <option value="">Choisir…</option>
         {options.map((o) => <option key={o.value} value={o.value}>{choice(o)}</option>)}
       </select>); break;
     case "combobox": control = (
       <>
         <input {...common} aria-expanded="false" list={`${id}-list`} autoComplete="off" value={search !== "" || !text ? search : (options.find((o) => o.value === text)?.label ?? text)} placeholder={field.placeholder ?? "Tapez pour chercher…"}
-          onChange={(e) => { setSearch(e.target.value); const m = options.find((o) => choice(o) === e.target.value || o.value === e.target.value); onChange(m ? m.value : ""); }} />
+          onChange={(e) => { setSearch(e.target.value); const m = options.find((o) => choice(o) === e.target.value || o.value === e.target.value); pick(m ? m.value : ""); }} />
         <datalist id={`${id}-list`}>{options.map((o) => <option key={o.value} value={choice(o)} />)}</datalist>
       </>); break;
     case "radio": control = (
       <div role="radiogroup" aria-labelledby={`${id}-l`} aria-describedby={describedBy} className="fb-choices">
-        {options.map((o, i) => <label key={o.value} className="fb-choice"><input type="radio" name={id} id={i === 0 ? id : undefined} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} /> {choice(o)}</label>)}
+        {options.map((o, i) => <label key={o.value} className="fb-choice"><input type="radio" name={id} id={i === 0 ? id : undefined} disabled={disabled} checked={value === o.value} onChange={() => pick(o.value)} /> {choice(o)}</label>)}
       </div>); break;
     case "checkbox": control = <label className="fb-choice"><input {...common} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} /> {field.placeholder || "Oui"}</label>; break;
     case "checkbox_list": {

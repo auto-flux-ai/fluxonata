@@ -52,6 +52,10 @@ export interface FormField {
   options_from?: string;
   /** a sub-field of a control (text, number, e-mail, date…): takes its VALUE from this slot of the control, plugged by the form field */
   value_from?: string;
+  /** a drop-down list (select, radio, combobox): the choice selected at first, written here (`default`) or taken from another field of the form
+   * (`default_from`: its key; in a sub-field of a control, the name of a slot that offers a value). The person can change it. */
+  default?: string;
+  default_from?: string;
   /** runtime only (never saved): a sub-field whose value comes from a slot the form locked */
   locked?: boolean;
   columns?: GridColumn[];

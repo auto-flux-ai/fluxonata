@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../context";
 import { COMPUTABLE } from "./calc";
+import { DEFAULTABLE, DefaultPicker } from "./DefaultPicker";
 import { controlIcon, fieldForControl, MODES, producesOf, slotKind, type ControlCard, type SlotDecl } from "./controls";
 import { NestedLinkOverlay } from "./NestedLinkOverlay";
 import { LinesField } from "./LinesField";
@@ -101,6 +102,10 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
     }
     if (type !== "select" && type !== "radio" && type !== "combobox") delete next.options_from;
     if (!VALUE_TYPES.includes(type)) delete next.value_from;
+    if (!DEFAULTABLE.includes(type)) {
+      delete next.default;
+      delete next.default_from;
+    }
     const firstSlot = Object.keys(slots ?? {}).find((n) => slotKind(slots, n) === "list");
     if (part && type === "combobox" && firstSlot) {
       delete next.options;
@@ -554,6 +559,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
                 {choiceOpen && <ChoiceSourceOverlay field={field} connections={connections} onApply={onChange} onClose={() => setChoiceOpen(false)} />}
               </>
             )}
+            {DEFAULTABLE.includes(field.type) && <DefaultPicker field={field} others={earlier} slots={slots} part={Boolean(part)} onChange={onChange} />}
             {field.type === "checkbox_list" && (
               <div className="field">
                 <label htmlFor="fp-display">Affichage</label>
