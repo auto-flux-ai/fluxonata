@@ -4,6 +4,15 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Securite : migration 0029 (defaut SQL), garde reseau des etapes SSH sur runner impose, verrou de connexion par compte**
+
+- Tests : restaurer la couverture de publication
+- Migrations : 0029 garantit le defaut SQL de mask_blob sur toute base (idempotente, sans toucher 0028)
+- Securite : la politique d'adresses de la plateforme s'applique aux etapes SSH envoyees a un runner impose
+- Securite : verrou de connexion par compte avec attente bornee (0,8 s) avant refus
+
+## Modifications
+
 **Exécuter les étapes SSH sur un runner imposé**
 
 - Interface : isoler les paramètres de plate-forme

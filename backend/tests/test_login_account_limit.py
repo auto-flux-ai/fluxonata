@@ -118,3 +118,52 @@ def test_concurrent_attempts_cannot_cross_the_account_limit(settings, monkeypatc
     assert not first.is_alive() and not second.is_alive()
     assert sorted(statuses) == [401, 429]
     assert calls == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_second_attempt_waits_briefly_for_a_short_first_one_instead_of_being_refused(settings, monkeypatch):
+    settings.ORCH_LOGIN_MAX_FAILURES = 5
+    first_entered = threading.Event()
+    calls_lock = threading.Lock()
+    calls = 0
+
+    def slow_failed_authentication(*args, **kwargs):
+        nonlocal calls
+        with calls_lock:
+            calls += 1
+            first = calls == 1
+        if first:
+            first_entered.set()
+            threading.Event().wait(0.35)  # plus court que l'attente bornée du verrou
+        return None
+
+    monkeypatch.setattr("tenancy.views.authenticate", slow_failed_authentication)
+    statuses = []
+
+    def login():
+        close_old_connections()
+        try:
+            statuses.append(attempt("sam", "mauvais", "10.0.6.1").status_code)
+        finally:
+            close_old_connections()
+
+    first, second = threading.Thread(target=login), threading.Thread(target=login)
+    first.start()
+    assert first_entered.wait(5)
+    second.start()
+    first.join(5)
+    second.join(5)
+
+    assert not first.is_alive() and not second.is_alive()
+    assert statuses == [401, 401] and calls == 2  # la seconde a attendu, puis a été traitée normalement
+
+
+def test_the_wait_for_the_account_lock_is_bounded(monkeypatch):
+    """Verrou jamais libéré : l'attente s'arrête, sans boucle infinie ni file d'attente."""
+    from core import login_guard
+
+    sleeps = []
+    monkeypatch.setattr(login_guard, "_try_lock", lambda lock_id: False)
+    monkeypatch.setattr(login_guard.time, "sleep", sleeps.append)
+    assert login_guard._acquire(42) is False
+    assert len(sleeps) == login_guard.LOCK_TRIES - 1 and sum(sleeps) <= 1.0

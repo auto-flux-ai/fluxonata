@@ -158,6 +158,8 @@ L'API store (`docs/API_STORE.md`, ADR 0030) est **livrée avec le code** (`backe
 Un runner est un agent installé sur une autre machine (ou la même) qui exécute des actions pour la plateforme, partagé ou dédié à des espaces.
 Création, démarrage (hôte ou conteneur), sécurité et exploitation : voir **[docs/RUNNERS.md](RUNNERS.md)**.
 
+**Étapes SSH sur un runner imposé.** Un workflow qui impose un runner exécute ses étapes SSH réelles sur ce runner, dans le réseau Docker des cibles de sa machine (`agent-ctl.sh targets-network`). Il faut un agent en version **0.3.0 ou plus** : un runner plus ancien est refusé pour SSH avec un message explicite. **Mettez les agents à jour avant d'imposer un runner** à un workflow qui contient une étape SSH. La plateforme refuse avant l'envoi les adresses jamais autorisées (métadonnées, lien local, réservées) et les adresses IP privées écrites en toutes lettres que vous n'avez pas autorisées dans Plate-forme → Réseau ; un nom d'hôte est résolu par le runner, sur son réseau, dont le pare-feu reste la frontière des machines joignables.
+
 ## 6. Sauvegarde et restauration
 Les volumes Docker survivent à l'arrêt d'un processus, **pas** à la perte du disque ou de la distribution WSL : copiez les sauvegardes hors de la machine.
 ```bash

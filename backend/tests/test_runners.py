@@ -764,3 +764,25 @@ def test_execution_mask_blob_keeps_a_database_default_for_old_writers(db):
         row = cursor.fetchone()
 
     assert row is not None and row[0] is not None
+
+
+def test_migration_0029_restores_the_sql_default_on_a_database_that_applied_the_first_0028(db):
+    """Une base qui a appliqué l'ancienne 0028 (sans défaut SQL) retrouve le défaut ; rejouer la migration reste sans effet."""
+    import importlib
+
+    sql = importlib.import_module("runs.migrations.0029_execution_mask_blob_sql_default").SET_DEFAULT
+
+    def column_default(cursor):
+        cursor.execute(
+            "SELECT column_default FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = 'runs_execution' AND column_name = 'mask_blob'"
+        )
+        return cursor.fetchone()[0]
+
+    with connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE runs_execution ALTER COLUMN mask_blob DROP DEFAULT")  # état de l'ancienne 0028
+        assert column_default(cursor) is None
+        cursor.execute(sql)
+        assert column_default(cursor) is not None
+        cursor.execute(sql)  # idempotente
+        assert column_default(cursor) is not None

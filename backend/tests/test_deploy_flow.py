@@ -1,11 +1,16 @@
 """Publication vers un autre serveur, étapes 2 et 3 (ADR 0042) : réception avec approbation, envoi, réglages de la plate-forme."""
 
+import ssl
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from bundles import deploy
 from bundles import deploy_views as dv
 from bundles.models import DeployTarget, PublicationRequest, TrustedKey
+from core import netsec
 from runs.artifacts import fetch
 from tenancy.models import PlatformOption, Role
 from tests.conftest import client_for, make_user
@@ -151,3 +156,176 @@ def test_send_closed_is_404(src, world):
     t.save()
     url = f"/api/v1/workspaces/{src.slug}/workflows/rapport/publish-to/"
     assert client_for(world["designer"]).post(url, {"target": t.pk}, format="json").status_code == 404
+
+
+def platform_admin(world):
+    root = make_user("root-extra")
+    root.is_superuser = True
+    root.save()
+    return client_for(root)
+
+
+def target_body(**changes):
+    body = {
+        "name": "prod",
+        "base_url": "https://prod.example.org",
+        "remote_workspace": "ops",
+        "token": "orch_test",
+    }
+    return {**body, **changes}
+
+
+def test_status_and_workflow_targets_respect_platform_flags(dest, world):
+    ws, admin = dest
+    c = client_for(admin)
+    status_url = f"/api/v1/workspaces/{ws.slug}/deploy/status/"
+    assert c.get(status_url).status_code == 404
+    open_flags(receive=True)
+    trusted = c.get(status_url, {"key": signing.public_b64()})
+    assert trusted.status_code == 200 and trusted.data["trusts_key"]
+    assert not c.get(status_url, {"key": "unknown"}).data["trusts_key"]
+
+    url = f"/api/v1/workspaces/{ws.slug}/deploy/targets/"
+    assert c.get(url).data == {"enabled": False, "results": []}
+    DeployTarget.objects.create(
+        name="inactive", base_url="https://off.example.org", remote_workspace="ops", enabled=False
+    )
+    active = DeployTarget.objects.create(name="active", base_url="https://on.example.org", remote_workspace="ops")
+    open_flags(receive=True, send=True)
+    assert c.get(url).data == {"enabled": True, "results": [{"id": active.pk, "name": "active"}]}
+
+
+def test_incoming_validates_file_mode_and_malformed_needs(src, dest, world):
+    open_flags(receive=True)
+    ws, admin = dest
+    c = client_for(admin)
+    url = f"/api/v1/workspaces/{ws.slug}/deploy/incoming/"
+    assert c.post(url, {}, format="multipart").status_code == 400
+    invalid_mode = c.post(
+        url,
+        {"file": SimpleUploadedFile("p.zip", b"x"), "mode": "invalid"},
+        format="multipart",
+    )
+    assert invalid_mode.status_code == 400
+    data, _ = archive_of(src, world)
+    preview = c.post(
+        url,
+        {"file": SimpleUploadedFile("p.zip", data), "mode": "preview", "needs": "not-json"},
+        format="multipart",
+    )
+    assert preview.status_code == 200
+    assert preview.data["requires"] == {
+        "connections": [],
+        "missing_connections": [],
+        "skills": [],
+        "roles": [],
+    }
+
+
+def test_target_crud_rejects_duplicates_limits_and_missing_rows(world):
+    c = platform_admin(world)
+    created = c.post("/api/v1/platform/deploy/targets/", target_body(), format="json")
+    assert created.status_code == 201
+    pk = created.data["id"]
+    assert c.post("/api/v1/platform/deploy/targets/", target_body(), format="json").status_code == 400
+    no_token = c.post(
+        "/api/v1/platform/deploy/targets/",
+        target_body(name="no-token", token=""),
+        format="json",
+    )
+    assert no_token.status_code == 400
+    updated = c.put(
+        f"/api/v1/platform/deploy/targets/{pk}/",
+        target_body(name="renamed", token="", enabled=False),
+        format="json",
+    )
+    assert updated.status_code == 200 and updated.data["name"] == "renamed" and not updated.data["enabled"]
+    assert DeployTarget.objects.get(pk=pk).token() == "orch_test"
+    missing = "/api/v1/platform/deploy/targets/999999/"
+    assert c.put(missing, target_body(), format="json").status_code == 404
+    assert c.delete(missing).status_code == 404
+    assert c.delete(f"/api/v1/platform/deploy/targets/{pk}/").status_code == 204
+
+    for i in range(dv.MAX_TARGETS):
+        DeployTarget.objects.create(
+            name=f"target-{i}",
+            base_url=f"https://target-{i}.example.org",
+            remote_workspace="ops",
+        )
+    too_many = c.post(
+        "/api/v1/platform/deploy/targets/",
+        target_body(name="one-too-many"),
+        format="json",
+    )
+    assert too_many.status_code == 400
+
+
+def test_remote_reports_network_tls_protocol_and_http_failures(monkeypatch):
+    target = DeployTarget(name="prod", base_url="https://prod.example.org", remote_workspace="ops")
+    target.set_token("orch_test")
+
+    for exc, text in (
+        (netsec.UnsafeURL("private"), "Adresse"),
+        (ssl.SSLError(), "certificat"),
+        (OSError(), "ne répond pas"),
+    ):
+
+        def fail(*args, _exc=exc, **kwargs):
+            raise _exc
+
+        monkeypatch.setattr(dv.netsec, "safe_request", fail)
+        with pytest.raises(serializers.ValidationError, match=text):
+            dv._remote(target, "GET", "deploy/status/")
+
+    monkeypatch.setattr(dv.netsec, "safe_request", lambda *a, **k: (200, {}, b"not-json"))
+    assert dv._remote(target, "GET", "deploy/status/") == (200, {})
+    assert "refuse le jeton" in dv._remote_error(401, {})
+    assert "n'accepte pas" in dv._remote_error(404, {})
+    assert dv._remote_error(500, {"error": {"message": "cassé"}}) == "cassé"
+    assert dv._remote_error(502, {}) == "Le serveur cible a répondu 502."
+
+
+def test_publish_validates_target_mode_dependencies_and_remote_error(src, world, monkeypatch):
+    open_flags(send=True)
+    c = client_for(world["designer"])
+    url = f"/api/v1/workspaces/{src.slug}/workflows/rapport/publish-to/"
+    assert c.post(url, {"target": 999999}, format="json").status_code == 400
+    target = DeployTarget.objects.create(name="prod", base_url="https://prod.example.org", remote_workspace="ops")
+    target.set_token("orch_test")
+    target.save()
+    assert c.post(url, {"target": target.pk, "mode": "invalid"}, format="json").status_code == 400
+
+    def missing_dependency(*args, **kwargs):
+        raise deploy.DependencyError("dépendance absente")
+
+    monkeypatch.setattr(deploy, "build_package", missing_dependency)
+    assert c.post(url, {"target": target.pk}, format="json").status_code == 400
+    monkeypatch.undo()
+    monkeypatch.setattr(dv, "_remote", lambda *a, **k: (502, {"detail": "indisponible"}))
+    failed = c.post(url, {"target": target.pk}, format="json")
+    assert failed.status_code == 400 and "indisponible" in str(failed.data)
+
+
+def test_target_connection_check_records_each_outcome(world, monkeypatch):
+    c = platform_admin(world)
+    made = c.post("/api/v1/platform/deploy/targets/", target_body(), format="json")
+    url = f"/api/v1/platform/deploy/targets/{made.data['id']}/test/"
+
+    monkeypatch.setattr(dv, "_remote", lambda *a, **k: (401, {}))
+    assert "refuse le jeton" in c.post(url).data["last_test_message"]
+    monkeypatch.setattr(dv, "_remote", lambda *a, **k: (200, {"trusts_key": False}))
+    assert "ne connaît pas" in c.post(url).data["last_test_message"]
+    monkeypatch.setattr(dv, "_remote", lambda *a, **k: (200, {"trusts_key": True}))
+    assert c.post(url).data["last_test_ok"] is True
+
+    def invalid(*args, **kwargs):
+        raise serializers.ValidationError({"detail": "adresse refusée"})
+
+    monkeypatch.setattr(dv, "_remote", invalid)
+    assert c.post(url).data["last_test_message"] == "adresse refusée"
+
+    def denied(*args, **kwargs):
+        raise PermissionDenied()
+
+    monkeypatch.setattr(dv, "_remote", denied)
+    assert c.post(url).data["last_test_message"] == "Refusé."

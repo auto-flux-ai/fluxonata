@@ -222,6 +222,25 @@ def _is_ip(host: str) -> bool:
         return False
 
 
+def check_static_target(host: str) -> None:
+    """The part of the egress policy that needs NO name resolution, for a connection made from another network (a pinned runner resolves
+    names on ITS network, where the platform cannot see them). Refused: addresses that are never allowed (metadata, link-local, multicast,
+    reserved), names of metadata services, and an internal or private IP written literally that no operator allowed. A name is not judged
+    here: the runner's own guard refuses the never-allowed addresses it resolves to."""
+    host = (host or "").strip().lower()
+    bare = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+    if not bare:
+        raise UnsafeURL("URL sans hôte.")
+    if _is_ip(bare):
+        if never_allowed(bare):
+            raise UnsafeURL("Cette adresse est interne ou réservée : elle n'est pas autorisée (SSRF).")
+        if not is_public(bare) and bare not in _allowlist():
+            raise UnsafeURL("Cette adresse est interne ou réservée : elle n'est pas autorisée (SSRF).")
+        return
+    if bare in ("metadata.google.internal", "metadata"):
+        raise UnsafeURL("Ce nom désigne un service de métadonnées : il n'est pas autorisé.")
+
+
 SKIP_TLS_KEY = "skip_tls_verify"  # connection setting: "1" = do not verify the server's certificate (self-signed, private authority, name mismatch)
 
 

@@ -107,6 +107,25 @@ def test_an_incompatible_pinned_runner_fails_before_any_job(ssh_ws, target, worl
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("host", ["169.254.169.254", "10.9.8.7", "metadata.google.internal"])
+def test_the_platform_address_policy_still_applies_to_a_step_sent_to_a_pinned_runner(ssh_ws, target, world, host):
+    """Un hôte interdit ou privé non autorisé est refusé par la plateforme AVANT tout envoi au runner : ni secret remis, ni job."""
+    from vault.models import Connection
+
+    Connection.objects.filter(name="cible").update(config={**Connection.objects.get(name="cible").config, "host": host})
+    runner = make_runner()
+    workflow = ssh_version(ssh_ws, world, slug="ssh-refuse-hote")
+    pin("ssh-refuse-hote", runner)
+    run = launch(ssh_ws, workflow, world["designer"])
+    engine.advance(run.pk)
+    execution = Execution.objects.get()
+    assert runner_api._claim_one(runner) is None  # refusé à l'attribution : aucun matériel n'est envoyé
+    execution.refresh_from_db()
+    assert execution.status == "failed" and execution.error["code"] == "SSH_BLOCKED"
+    assert not execution.mask_blob
+
+
+@pytest.mark.django_db
 def test_failed_runner_ssh_keeps_its_bounded_partial_result(ssh_ws, target, world):
     runner = make_runner()
     version = ssh_version(ssh_ws, world, slug="ssh-partiel")

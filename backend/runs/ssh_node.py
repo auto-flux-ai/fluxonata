@@ -24,6 +24,7 @@ import re
 import time
 
 from audit.models import record
+from core import netsec
 from vault.external import ExternalVaultError
 from vault.injection import mask_text
 
@@ -676,6 +677,16 @@ def execute(sr) -> tuple[dict | None, dict | None]:
     return execute_spec(spec, sr.run.workspace, sr.run.environment_id, sr.run, cancel_check=core.step_checker(sr))
 
 
+def _check_first_hop(hops) -> None:
+    """The platform's address policy still applies to a step sent to a pinned runner: only the first hop is reached from the runner's own
+    network (the others go through the tunnel). What needs name resolution is left to the runner, which resolves on its network."""
+    first = hops[0]
+    try:
+        netsec.check_static_target(first.host)
+    except netsec.UnsafeURL as exc:
+        raise SshStepError("SSH_BLOCKED", f"Serveur refusé : {exc}", hop=0, connection=first.name) from None
+
+
 def runner_material(spec: dict, workspace, environment_id) -> tuple[dict, dict[str, str], list[str]]:
     """Resolve only the credentials needed by this SSH step for the runner that claimed it.
 
@@ -683,6 +694,7 @@ def runner_material(spec: dict, workspace, environment_id) -> tuple[dict, dict[s
     encrypted before the response leaves the platform so a late or malicious result is still scrubbed server-side.
     """
     hops = core.load_hops(spec, workspace, environment_id, find_connection)
+    _check_first_hop(hops)
     rows = []
     env: dict[str, str] = {}
     for index, hop in enumerate(hops):
