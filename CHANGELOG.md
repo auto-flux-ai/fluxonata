@@ -6,6 +6,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 **Mise à jour**
 
+- Editeur : une etape qui n'a que le lien « En cas d'erreur » montre sa sortie normale vers Fin
+
+## Modifications
+
+**Mise à jour**
+
 - iTop : connexion par jeton (en-tete Auth-Token) en plus du mot de passe, chemin de test prerempli
 
 ## Modifications

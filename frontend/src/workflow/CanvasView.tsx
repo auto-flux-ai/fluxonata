@@ -5,7 +5,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Action } from "../api";
-import { canLinkEnd, canLinkStart, END_ID, placeNewNodes, START_ID, wouldCreateCycle } from "./graphOps";
+import { canLinkEnd, canLinkStart, endSteps, END_ID, placeNewNodes, START_ID, wouldCreateCycle } from "./graphOps";
 import { applyDrag, autoPorts, dragValue, facePoint, GRID, junctionCoords, junctionFaces, trunkPoint, viaRoute, labelPoint, orthogonalRoute, portOffset, roundedPath, simplifyRoute, type Coords, type Face, type Ports, type Pt, type Rect, type Segment, type Via } from "./edgeRoute";
 import { px, scaleFactor } from "../scale";
 import { NOTE_MIN_H, NOTE_MIN_W, noteSide, noteStyle } from "./noteStyle";
@@ -405,9 +405,8 @@ function Inner({ graph, issues, selectedId, onSelect, focus, onOpen, readOnly, s
     const minX = Math.min(0, ...ui.map((p) => p.x));
     const maxX = Math.max(0, ...ui.map((p) => p.x));
     const hasIn = new Set(graph.edges.map((e) => e.to));
-    const hasOut = new Set(graph.edges.map((e) => e.from));
     const entries = graph.nodes.filter((n) => !hasIn.has(n.id) && !graph.detached?.start?.includes(n.id));
-    const sinks = graph.nodes.filter((n) => !hasOut.has(n.id) && !graph.detached?.end?.includes(n.id));
+    const sinks = endSteps(graph);
     const startY = shown.nodes.find((n) => n.id === entries[0]?.id)?.ui?.y ?? 0;
     const rfNodes: Node[] = [
       { id: "__start__", type: "start", position: graph.layout?.start ?? { x: minX - 120, y: startY + 6 }, draggable: !readOnly, selectable: false, data: {} },

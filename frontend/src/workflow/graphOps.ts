@@ -616,3 +616,9 @@ export function summarize(n: GraphNode, actions: Action[]): string {
     default: return "Attend tous les flux entrants";
   }
 }
+
+/** Les étapes qui se terminent normalement : sans lien sortant autre que « En cas d'erreur » (ce lien n'est pas une sortie normale, une étape qui n'a que lui finit quand même sans erreur), et non détachées de la fin. Le canevas leur dessine la flèche vers Fin. */
+export function endSteps(graph: Graph): GraphNode[] {
+  const hasOut = new Set(graph.edges.filter((e) => e.label !== "error").map((e) => e.from));
+  return graph.nodes.filter((n) => !hasOut.has(n.id) && !graph.detached?.end?.includes(n.id));
+}
