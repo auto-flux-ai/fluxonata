@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**API : une violation d'unicite concurrente repond 409 au lieu de 500 (gestionnaire d'erreurs global)**
+
+- API : une violation d'unicite concurrente repond 409 au lieu de 500 (gestionnaire d'erreurs global)
+
+## Modifications
+
 **Correctifs : creation simultanee de workflow (400 au lieu de 500), connexions persistantes nginx vers l'API, en-tetes de securite sans doublon**
 
 - Workflows : la creation simultanee du meme identifiant renvoie 400 et non 500
