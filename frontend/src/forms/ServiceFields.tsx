@@ -168,7 +168,7 @@ export function ServiceReading({ idPrefix, kind, value, connections, onChange }:
 }
 
 /** « Essai » : the server reads a sample reply with this very reading (no call to the service) and says what the control would get. */
-export function ServiceTry({ kind, spec, config }: { kind: Kind; spec: ControlSpec; config: Reading }) {
+export function ServiceTry({ kind, spec, config, chart }: { kind: Kind; spec?: ControlSpec; config: Reading; /** the reading is a chart's: it gives rows */ chart?: boolean }) {
   const { workspace } = useApp();
   const [sample, setSample] = useState("");
   const [bad, setBad] = useState("");
@@ -178,7 +178,7 @@ export function ServiceTry({ kind, spec, config }: { kind: Kind; spec: ControlSp
     mutationFn: () => {
       let parsed: unknown;
       try { parsed = JSON.parse(sample); } catch { return Promise.reject(new Error("Réponse d'exemple : JSON invalide.")); }
-      return api(`/workspaces/${workspace.slug}/control-library/source-preview/`, { json: { kind, spec, config, sample: parsed, params: Object.fromEntries(wanted.map((k) => [k, values[k] ?? ""])) } });
+      return api(`/workspaces/${workspace.slug}/control-library/source-preview/`, { json: { kind, spec: spec ?? {}, chart: Boolean(chart), config, sample: parsed, params: Object.fromEntries(wanted.map((k) => [k, values[k] ?? ""])) } });
     },
     onMutate: () => setBad(""),
     onError: (e) => setBad(e.message),

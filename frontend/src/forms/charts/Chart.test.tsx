@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DefinitionForm } from "../DefinitionForm";
 import { visibleState } from "../logic";
 import type { FormDefinition } from "../types";
@@ -149,5 +149,68 @@ describe("ChartProperties", () => {
     fireEvent.change(box, { target: { value: "[{" } });
     expect(screen.getByRole("alert")).toHaveTextContent("JSON");
     expect(calls).toBe(1); // seule la liste vide (valable) a été enregistrée, pas le JSON cassé
+  });
+});
+
+describe("a chart whose rows come from a web service", () => {
+  const served: FormDefinition = {
+    sections: [
+      {
+        id: "s",
+        title: "S",
+        fields: [
+          {
+            key: "g",
+            type: "chart",
+            label: "Ventes",
+            chart: { kind: "bar", x: "a", y: ["b"], rows: [{ a: "fixe", b: 1 }] },
+            prefill: { connection: "svc", path: "/ventes?r={region}", params: ["region"], value_path: "data" },
+          },
+          { key: "region", type: "text", label: "Région" },
+        ],
+      },
+    ],
+  };
+  it("asks the server once with the form's values, then draws what it answers, and never sends the rows with the form", async () => {
+    const lookup = vi.fn().mockResolvedValue([{ a: "reçu", b: 7 }]);
+    render(<DefinitionForm definition={served} values={{ region: "eu" }} onChange={() => undefined} lookup={lookup} />);
+    expect(await screen.findByRole("rowheader", { name: "reçu", hidden: true })).toBeInTheDocument();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith("g", { region: "eu" }, "prefill");
+  });
+  it("does not ask when the workflow already gave the rows", async () => {
+    const lookup = vi.fn().mockResolvedValue([{ a: "reçu", b: 7 }]);
+    render(<DefinitionForm definition={served} values={{ g: [{ a: "calculé", b: 9 }] }} onChange={() => undefined} lookup={lookup} />);
+    expect(screen.getByRole("rowheader", { name: "calculé", hidden: true })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(lookup).not.toHaveBeenCalled();
+  });
+  it("keeps the written rows and says so when the service cannot be read", async () => {
+    const lookup = vi.fn().mockRejectedValue(new Error("La liste n'a pas pu être chargée. Réessayez plus tard."));
+    render(<DefinitionForm definition={served} values={{}} onChange={() => undefined} lookup={lookup} />);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("n'a pas pu être chargée"));
+    expect(screen.getByRole("rowheader", { name: "fixe", hidden: true })).toBeInTheDocument();
+  });
+  it("tells the designer, in a preview that cannot call a service, where the rows will come from", () => {
+    render(<DefinitionForm definition={served} values={{}} onChange={() => undefined} />);
+    expect(screen.getByText(/lit ses lignes depuis « svc »/)).toBeInTheDocument();
+  });
+});
+
+describe("ChartProperties : service", () => {
+  it("switches the reading of a service on and off", async () => {
+    const u = userEvent.setup();
+    let field = { key: "g", type: "chart" as const, label: "G", chart: { kind: "bar" as const } } as import("../types").FormField;
+    render(
+      <ChartProperties
+        field={field}
+        connections={["svc"]}
+        onChange={(f) => {
+          field = f;
+        }}
+      />,
+    );
+    await u.click(screen.getByLabelText("Lignes lues depuis un service web"));
+    expect(field.prefill).toEqual({ connection: "svc", path: "/" });
   });
 });

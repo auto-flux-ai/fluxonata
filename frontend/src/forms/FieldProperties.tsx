@@ -74,7 +74,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
   if (field.type === "chart") {
     return (
       <div>
-        <ChartProperties field={field} onChange={onChange} />
+        <ChartProperties field={field} connections={connections} onChange={onChange} />
         {rule}
       </div>
     );

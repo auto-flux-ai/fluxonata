@@ -38,6 +38,19 @@ class Handler(BaseHTTPRequestHandler):
             out = {
                 "order": {"lines": [{"produit": "A", "qte": 2, "prix": 5, "inconnu": 1}, {"produit": "B", "qte": 1}]}
             }
+        elif self.path.startswith("/sales"):
+            code = 200
+            out = {
+                "data": {
+                    "rows": [
+                        {"mois": "Jan", "ventes": 3, "interne": {"x": 1}},
+                        {"mois": "Fév", "ventes": 5},
+                        "pas une ligne",
+                    ]
+                }
+            }
+        elif self.path.startswith("/notrows"):
+            code, out = 200, {"data": {"rows": {"mois": "Jan"}}}
         elif self.path.startswith("/badorder"):
             code, out = 200, {"order": {"lines": [{"qte": "beaucoup"}]}}
         elif self.path.startswith("/people"):
@@ -346,3 +359,78 @@ def test_the_options_of_a_control_field_carry_the_values_of_the_fields_they_open
         {"value": "a", "label": "a"},
         {"value": "b", "label": "b"},
     ]
+
+
+CHART_PREFILL = {"connection": "svc", "path": "/sales", "value_path": "data.rows"}
+
+
+@pytest.fixture
+def chart_form(world, server):
+    ws = world["ws_a"]
+    for slug in ACTIONS:
+        make_action(ws, slug)
+    s = Secret(workspace=ws, name="tok")
+    s.set_value("sekret-token-123")
+    s.save()
+    Connection.objects.create(
+        workspace=ws, name="svc", label="Svc", kind="http_bearer", config={"base_url": server}, secret=s
+    )
+    publish(
+        ws,
+        "bilan",
+        [node("e", action="echo", inputs={"value": "x"})],
+        [],
+        inputs=schema([], note={"type": "string"}),
+        user=world["designer"],
+    )
+    c = client_for(world["designer"])
+    r = c.post(f"{BASE}/forms/", {"name": "B", "title": "B", "workflow": "bilan", "environment": "test"}, format="json")
+    graph = {
+        "key": "ventes_graph",
+        "type": "chart",
+        "label": "Ventes",
+        "chart": {"kind": "bar", "x": "mois", "y": ["ventes"]},
+        "prefill": CHART_PREFILL,
+    }
+    note = {"key": "note", "label": "Note", "type": "text"}
+    make_form(world["designer"], "bilan", {"sections": [{"title": "S", "fields": [graph, note]}]})
+    assert c.post(f"{BASE}/forms/{r.data['id']}/attach/", {"form": "bilan"}, format="json").status_code == 200
+    return PublicForm.objects.get(pk=r.data["id"])
+
+
+def test_a_chart_reads_its_rows_from_a_service_and_only_flat_clean_rows_reach_the_browser(chart_form):
+    r = ask_kind(chart_form, "ventes_graph", "prefill")
+    assert r.status_code == 202 and SEEN == []  # the web process only queues
+    assert lookups.process_one("w1")
+    out = APIClient().get(f"/api/v1/forms/{chart_form.token}/lookup/ventes_graph/{r.data['id']}/").data
+    assert out == {"state": "done", "value": [{"mois": "Jan", "ventes": 3}, {"mois": "Fév", "ventes": 5}]}
+    assert SEEN == [{"path": "/sales", "auth": "Bearer sekret-token-123"}]
+    assert ask_kind(chart_form, "ventes_graph", "options").status_code == 404  # a chart has rows, not options
+
+
+def test_a_reply_that_is_not_a_list_of_rows_gives_no_chart_and_a_neutral_message(chart_form):
+    chart_form.published_definition["sections"][0]["fields"][0]["prefill"]["path"] = "/notrows"
+    chart_form.save()
+    r = ask_kind(chart_form, "ventes_graph", "prefill")
+    assert lookups.process_one("w1")
+    out = APIClient().get(f"/api/v1/forms/{chart_form.token}/lookup/ventes_graph/{r.data['id']}/").data
+    assert out["state"] == "failed" and "Jan" not in str(out)
+
+
+def test_to_rows_bounds_the_rows_and_refuses_what_is_not_rows():
+    big = [{"n": i} for i in range(500)]
+    assert len(lookups.to_rows(big, {})) == 200
+    assert lookups.to_rows({"a": []}, {"value_path": "a"}) == []
+    for bad in ({"a": 1}, "texte", [1, 2, 3]):
+        with pytest.raises(ValueError):
+            lookups.to_rows(bad, {"value_path": "a"} if isinstance(bad, dict) else {})
+
+
+def test_only_a_chart_may_read_rows_from_a_service_and_the_reading_is_checked(world):
+    from tests.test_form_charts import chart, problems
+
+    assert problems({**chart(), "prefill": CHART_PREFILL}) == {}
+    assert problems({**chart(), "prefill": {"connection": "svc", "path": "pas-un-chemin"}})
+    assert problems({**chart(), "prefill": {**CHART_PREFILL, "inconnu": 1}})
+    title = {"key": "t", "type": "title", "label": "T", "prefill": CHART_PREFILL}
+    assert problems(title)

@@ -22,7 +22,7 @@ const asRow = (v: unknown): Row => (v !== null && typeof v === "object" && !Arra
 
 interface Props { field: FormField; id: string; value: unknown; /** the values of the whole form: they fill the placeholders of the service's path */ values?: Row; lookup?: LookupFn; /** which service readings may load now (the field's rules may put them under conditions) */ allow?: { options: boolean; prefill: boolean }; error?: string; disabled?: boolean; onChange: (v: unknown) => void }
 
-const paramsOf = (names: string[] | undefined, values: Row): Record<string, string> => Object.fromEntries((names ?? []).map((p) => [p, values[p] === undefined || values[p] === null ? "" : String(values[p])]));
+export const paramsOf = (names: string[] | undefined, values: Row): Record<string, string> => Object.fromEntries((names ?? []).map((p) => [p, values[p] === undefined || values[p] === null ? "" : String(values[p])]));
 
 /** The options a service gives (after the fixed ones), asked of the server, which asks the service. */
 function useServiceItems(key: string, source: DataSource | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean) {

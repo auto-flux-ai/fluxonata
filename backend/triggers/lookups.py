@@ -76,7 +76,9 @@ def source_in(definition, field_key: str, kind: str = "options") -> dict | None:
     f = field_in(definition, field_key)
     if f is None:
         return None
-    found = f.get("source") if kind == "options" else (f.get("prefill") if f.get("type") == "custom" else None)
+    found = (
+        f.get("source") if kind == "options" else (f.get("prefill") if f.get("type") in ("custom", "chart") else None)
+    )
     return found if isinstance(found, dict) else None
 
 
@@ -207,11 +209,27 @@ def to_options(body, source: dict, limit: int = MAX_OPTIONS, keys=(), params: di
 MAX_PREFILL = 100_000
 
 
+def to_rows(body, cfg: dict) -> list[dict]:
+    """The rows a service hands to a chart: a list of flat objects, bounded and cleaned like the rows a workflow computes. A reply that is
+    not a list of objects is refused whole (no chart drawn from half a reply)."""
+    from . import formengine
+
+    value = http_node._dig(body, cfg["value_path"]) if cfg.get("value_path") else body
+    if not isinstance(value, list) or len(json.dumps(value, default=str)) > MAX_PREFILL:
+        raise ValueError("value")
+    rows = formengine.clean_chart_rows(value)
+    if value and not rows:
+        raise ValueError("shape")
+    return rows
+
+
 def to_value(body, cfg: dict, field: dict):
     """The value a service hands to a custom control, as the control keeps it. A reply that does not respect the control's
-    description is refused whole: nothing partial is pre-filled."""
+    description is refused whole: nothing partial is pre-filled. For a chart: its rows (see `to_rows`)."""
     from . import formcontrols
 
+    if field.get("type") == "chart":
+        return to_rows(body, cfg)
     value = http_node._dig(body, cfg["value_path"]) if cfg.get("value_path") else body
     if value is None or len(json.dumps(value, default=str)) > MAX_PREFILL:
         raise ValueError("value")

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CHART_KINDS, MAX_ROWS, MAX_SERIES } from "./model";
 import type { ChartConfig, ChartKind } from "./model";
 import type { FormField } from "../types";
+import { ServiceReading, ServiceTry } from "../ServiceFields";
 
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const KEYS_ONLY_LIST = (t: string) =>
@@ -29,7 +30,7 @@ export function parseRows(text: string): { rows: Record<string, unknown>[] } | {
 }
 
 /** The properties of a chart block: kind, columns, options and the rows written in the form (a workflow's own rows replace them). */
-export function ChartProperties({ field, onChange }: { field: FormField; onChange: (f: FormField) => void }) {
+export function ChartProperties({ field, connections = [], onChange }: { field: FormField; connections?: string[]; onChange: (f: FormField) => void }) {
   const chart: ChartConfig = field.chart ?? { kind: "bar" };
   const [text, setText] = useState(() => JSON.stringify(chart.rows ?? [], null, 1));
   const [error, setError] = useState("");
@@ -113,6 +114,35 @@ export function ChartProperties({ field, onChange }: { field: FormField; onChang
           {error || `Une liste d'objets, ${MAX_ROWS} lignes au plus. Dans une étape « Formulaire », les lignes calculées par le workflow remplacent celles-ci.`}
         </p>
       </div>
+      <div className="field field-inline">
+        <input
+          id="fp-csrv"
+          type="checkbox"
+          checked={Boolean(field.prefill)}
+          onChange={(e) => {
+            const { prefill: _p, ...rest } = field;
+            onChange(e.target.checked ? { ...rest, prefill: { connection: connections[0] ?? "", path: "/" } } : rest);
+          }}
+        />
+        <label htmlFor="fp-csrv">Lignes lues depuis un service web</label>
+      </div>
+      {field.prefill && (
+        <div>
+          <p className="hint">
+            Le serveur appelle le service par une connexion de l'espace (aucun secret côté navigateur) et ne garde que des lignes simples ({MAX_ROWS} au plus).
+            Les lignes calculées par un workflow, si elles existent, passent avant. Dans une étape « Formulaire » d'un workflow, lisez le service avec une étape
+            HTTP puis passez ses lignes au graphique.
+          </p>
+          <ServiceReading
+            idPrefix="fp-chart"
+            kind="prefill"
+            value={field.prefill}
+            connections={connections}
+            onChange={(v) => onChange({ ...field, prefill: v as NonNullable<FormField["prefill"]> })}
+          />
+          <ServiceTry kind="prefill" chart config={field.prefill} />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="fp-ckey">Clé du bloc (pour l'alimenter depuis un workflow)</label>
         <input

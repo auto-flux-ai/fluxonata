@@ -350,7 +350,8 @@ class ControlCheckView(APIView):
 
 class SourcePreviewSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=["options", "prefill"])
-    spec = serializers.JSONField()
+    spec = serializers.JSONField(required=False, default=dict)  # not for a chart
+    chart = serializers.BooleanField(required=False, default=False)  # the reading is a chart's: it gives rows
     config = serializers.JSONField()  # the reading of the service, as a FORM field holds it (the control carries none)
     sample = serializers.JSONField()
     params = serializers.DictField(
@@ -362,18 +363,38 @@ class ControlSourcePreviewView(APIView):
     """Tries a form field's reading of a web service on a sample reply pasted by the designer: which options it would give, or what
     value it would pre-fill into the control (and why not). Pure computation, no call is made."""
 
+    @staticmethod
+    def _chart_rows(cfg, sample, kind):
+        """The rows a chart would get from this sample reply (the same reading as the real call, none is made)."""
+        from triggers import lookups
+
+        problems = formcontrols._check_service(cfg, formcontrols.PREFILL_KEYS, "config") if kind == "prefill" else {}
+        if kind != "prefill" or problems:
+            return Response({"problems": problems or {"kind": "Un graphique lit des lignes, pas des options."}})
+        try:
+            return Response({"value": lookups.to_rows(sample, cfg), "problem": ""})
+        except (KeyError, ValueError):
+            return Response({"problem": "Cette réponse n'est pas une liste d'objets avec ces réglages."})
+
     serializer_class = SourcePreviewSerializer
 
     def post(self, request, workspace):
-        from runs import http_node
-        from triggers import lookups, shaping
-
         get_workspace(request.user, workspace, EDIT)
         ser = SourcePreviewSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         spec, cfg, sample, kind = (ser.validated_data[k] for k in ("spec", "config", "sample", "kind"))
         if max(len(str(spec)), len(str(sample))) > MAX_SPEC:
             raise serializers.ValidationError({"sample": "Trop volumineux."})
+        if ser.validated_data["chart"]:
+            return self._chart_rows(cfg, sample, kind)
+        return self._control_value(ser)
+
+    @staticmethod
+    def _control_value(ser):
+        from runs import http_node
+        from triggers import lookups, shaping
+
+        spec, cfg, sample, kind = (ser.validated_data[k] for k in ("spec", "config", "sample", "kind"))
         problems = formcontrols.check_spec(spec, draft=True)
         if not problems:
             field = {"key": "essai", "type": "custom", "control": {"ref": "essai", "version": "0.0.0", "spec": spec}}

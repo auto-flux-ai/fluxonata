@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Graphiques de formulaire : lignes lues depuis une API externe**
+
+- Graphiques : lignes lues depuis une API externe (connexion de l'espace, lecture par le worker, gardes-fous des listes dynamiques)
+
+## Modifications
+
 **Formulaires : bloc graphique ; courses logiques tranchees par la base**
 
 - Courses logiques : une seule evaluation IA, operation Git ou promotion vivante, tranchee par la base

@@ -5,6 +5,7 @@ import { IconButton, IconLabel } from "./FormIcon";
 import { bands, orderedFields, readingOrder, visibleRows } from "./layout";
 import { submitView, visibleState, type SubmitView } from "./logic";
 import { waitingFor } from "./serviceParams";
+import { useChartRows } from "./charts/useChartRows";
 import { canLoad, fillValue, type State } from "./rules";
 import { styleProps } from "./style";
 import { isBlock, type FieldOption, type FormDefinition, type FormField, type Layout } from "./types";
@@ -97,7 +98,7 @@ export function DefinitionForm({ definition, values, onChange, errors = {}, disa
           const at = { "--c": (l?.col ?? 1) - col0, "--s": l?.span ?? 12, "--r": l?.row ?? 1, "--h": h } as CSSProperties;
           return (
             <div key={f.key} className={`fb-cell${h > 1 ? " fb-tall" : ""}`} style={at} data-key={f.key} data-type={f.type}>
-              {isBlock(f.type) ? <Block field={{ ...f, label: states.get(f.key)?.label ?? f.label }} data={values[f.key]} /> : <FieldInput field={f} state={states.get(f.key)} value={values[f.key]} values={values} error={errors[f.key]} disabled={disabled} lookup={lookup} idPrefix={idPrefix} onChange={(v) => set(f.key, v)} />}
+              {isBlock(f.type) ? <Block field={{ ...f, label: states.get(f.key)?.label ?? f.label }} values={values} lookup={lookup} /> : <FieldInput field={f} state={states.get(f.key)} value={values[f.key]} values={values} error={errors[f.key]} disabled={disabled} lookup={lookup} idPrefix={idPrefix} onChange={(v) => set(f.key, v)} />}
             </div>
           );
         };
@@ -160,9 +161,24 @@ export function DefinitionForm({ definition, values, onChange, errors = {}, disa
   );
 }
 
+/** A chart: the rows a workflow computed for it, else those a web service gives it (asked of the server), else the ones written in the form. */
+function ChartBlock({ field, chart, values, lookup }: { field: FormField; chart: NonNullable<FormField["chart"]>; values: Values; lookup?: LookupFn }) {
+  const held = Array.isArray(values[field.key]);
+  const served = useChartRows(field.key, field.prefill, values, lookup, held);
+  const data = held ? values[field.key] : served.rows;
+  return (
+    <>
+      <Chart config={chart} data={data} title={field.label} />
+      {field.prefill && !lookup && !held && <p className="hint">Ce graphique lit ses lignes depuis « {field.prefill.connection} » dans le formulaire publié.</p>}
+      {served.loading && <p className="hint" role="status">Chargement des données…</p>}
+      {served.error && <p className="hint" role="status">{served.error}</p>}
+    </>
+  );
+}
+
 /** Plain text only: whatever a designer types is shown as text, never as markup. */
-function Block({ field, data }: { field: FormField; data?: unknown }) {
-  if (field.type === "chart") return field.chart ? <Chart config={field.chart} data={data} title={field.label} /> : null;
+function Block({ field, values, lookup }: { field: FormField; values: Values; lookup?: LookupFn }) {
+  if (field.type === "chart") return field.chart ? <ChartBlock field={field} chart={field.chart} values={values} lookup={lookup} /> : null;
   if (field.type === "heading") {
     const Tag = (`h${field.level ?? 3}`) as "h2" | "h3" | "h4";
     return <Tag className="fb-heading">{field.label}</Tag>;

@@ -533,5 +533,6 @@ def test_the_chart_topic_teaches_the_block_its_data_and_how_to_show_a_workflow_r
         w in text for w in ("`chart`", "prefill", "`ask`", "rows", "donut", "stacked", "Voir les données")
     )
     assert "graphiques" in guide("form")["guide"] and "`chart`" in guide("parcours")["guide"]
+    assert "API EXTERNE" in text and "value_path" in text and "connexion" in text  # source d'un service web
     assert not formengine.check_definition(FORM_CHART_EXAMPLE)  # l'exemple donné à l'IA est lui-même valable
     assert "chart" in guide("form")["guide"]  # le type apparaît dans la liste des blocs

@@ -71,7 +71,7 @@ FIELD_KEYS = {
     "chosen_label",
     "chart",
 }
-BLOCK_KEYS = {"key", "label", "type", "visible_if", "layout", "level", "rules", "chart"}
+BLOCK_KEYS = {"key", "label", "type", "visible_if", "layout", "level", "rules", "chart", "prefill"}
 SECTION_KEYS = {"id", "title", "description", "fields"}
 CHECKBOX_DISPLAYS = (
     "list",
@@ -335,8 +335,14 @@ def _check_block(field: dict, path: str, kind: str) -> dict[str, str]:
     limit = 2000 if kind == "paragraph" else 160
     if "chart" in field and kind != "chart":
         out[f"{path}.chart"] = "Seul un graphique a une configuration de graphique."
+    if "prefill" in field and kind != "chart":
+        out[f"{path}.prefill"] = "Seul un graphique peut lire ses lignes depuis un service."
     if kind == "chart":
         out.update(_check_chart(field.get("chart"), f"{path}.chart"))
+        if (
+            "prefill" in field
+        ):  # the rows come from a web service, through a connection of the workspace (never the browser)
+            out.update(formcontrols._check_service(field["prefill"], formcontrols.PREFILL_KEYS, f"{path}.prefill"))
     if not _text(field.get("label", ""), limit) or (kind not in ("divider", "chart") and not field.get("label")):
         out[f"{path}.label"] = f"Un texte de {limit} caractères au plus est obligatoire."
     if "level" in field and field["level"] not in (2, 3, 4):

@@ -131,6 +131,22 @@ def test_a_sample_reply_shows_what_a_forms_reading_of_a_service_would_give_witho
     )
 
 
+def test_a_sample_reply_shows_the_rows_a_chart_would_get_without_any_call(world):
+    c = client_for(world["designer"])
+    url = f"{URL}source-preview/"
+    cfg = {"connection": "svc", "path": "/s", "value_path": "rows"}
+    sample = {"rows": [{"mois": "Jan", "v": 3, "x": {"a": 1}}, "pas une ligne"]}
+
+    def ask(**k):
+        return c.post(url, {"chart": True, "kind": "prefill", "config": cfg, "sample": sample, **k}, format="json")
+
+    ok = ask().data
+    assert ok["value"] == [{"mois": "Jan", "v": 3}] and ok["problem"] == ""
+    assert ask(sample={"rows": {"mois": "Jan"}}).data["problem"]  # not a list: refused whole
+    assert ask(config={"connection": "", "path": "x"}).data["problems"]
+    assert ask(kind="options").data["problems"]  # a chart has rows, not options
+
+
 def test_the_type_of_a_control_cannot_change(world):
     c = client_for(world["designer"])
     create(c)
