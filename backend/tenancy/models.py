@@ -212,6 +212,16 @@ class Promotion(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     decided_at = models.DateTimeField(null=True, blank=True)
 
+    class Meta:
+        constraints = [
+            # Une seule promotion vivante (en attente ou approuvée) par version et par environnement ; une refusée peut être redemandée.
+            models.UniqueConstraint(
+                fields=["workflow_version", "environment"],
+                condition=models.Q(status__in=["requested", "approved"]),
+                name="uniq_live_promotion_per_version_env",
+            )
+        ]
+
 
 class ServiceAccount(models.Model):
     """Non-human identity (a User without a usable password) with a role in one workspace."""

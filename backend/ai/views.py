@@ -1,5 +1,6 @@
 import json
 
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -9,6 +10,7 @@ from rest_framework.views import APIView
 from audit.models import record
 from catalog.models import Action
 from core import netsec
+from core.dberrors import unique_violation
 from runs.models import StepRun, WorkflowRun
 from tenancy.permissions import ADMINISTER, EDIT, PUBLISH, VIEW, get_workspace
 from vault.models import Secret
@@ -530,20 +532,27 @@ class EvalRunsView(AiView):
         repeat = request.data.get("repeat", 1)
         if not isinstance(repeat, int) or not 1 <= repeat <= 3:
             raise serializers.ValidationError({"repeat": "De 1 à 3 passes."})
+        busy = serializers.ValidationError({"detail": "Une évaluation est déjà en cours dans cet espace."})
         if AiEvalRun.objects.filter(workspace=ws, status__in=["queued", "running"]).exists():
-            raise serializers.ValidationError({"detail": "Une évaluation est déjà en cours dans cet espace."})
-        run = AiEvalRun.objects.create(
-            workspace=ws,
-            provider=prov.name,
-            model=prov.model,
-            suite=suite,
-            created_by=request.user,
-            options={
-                "repeat": repeat,
-                **({"set": request.data["set"]} if request.data.get("set") in ("tuned", "heldout") else {}),
-            },
-            prompts=runner.prompt_versions(),
-        )
+            raise busy
+        try:
+            with transaction.atomic():  # la contrainte d'unicité partielle tranche si une autre demande vient de passer
+                run = AiEvalRun.objects.create(
+                    workspace=ws,
+                    provider=prov.name,
+                    model=prov.model,
+                    suite=suite,
+                    created_by=request.user,
+                    options={
+                        "repeat": repeat,
+                        **({"set": request.data["set"]} if request.data.get("set") in ("tuned", "heldout") else {}),
+                    },
+                    prompts=runner.prompt_versions(),
+                )
+        except IntegrityError as exc:
+            if unique_violation(exc) is None:
+                raise
+            raise busy from None
         record("ai.eval_start", actor=request.user, workspace=ws, target=run, suite=suite, provider=prov.name)
         return Response({"id": run.pk, "status": run.status}, status=202)
 

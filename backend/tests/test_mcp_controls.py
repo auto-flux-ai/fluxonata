@@ -422,3 +422,21 @@ def test_dynamic_lists_are_reachable_through_update_form(ws, c):
     res, _ = call(c, "create_form", {"slug": "liste", "name": "Liste", "definition": definition})
     assert not res["isError"], res
     assert Form.objects.get(slug="liste").draft_definition["sections"][0]["fields"][0]["source"] == source
+
+
+def test_an_assistant_can_write_a_form_with_charts_and_is_refused_a_malformed_one(ws, c):
+    from workflows.mcp_design_guide import FORM_CHART_EXAMPLE
+
+    assert call(c, "validate_form", {"definition": FORM_CHART_EXAMPLE})[1]["valid"] is True
+    made = call(c, "create_form", {"slug": "graphes", "name": "Graphes", "definition": FORM_CHART_EXAMPLE})[1]
+    assert made["slug"] == "graphes"
+    fields = Form.objects.get(slug="graphes").draft_definition["sections"][0]["fields"]
+    assert [f["type"] for f in fields].count("chart") == 2
+    bad = {
+        "version": 1,
+        "sections": [
+            {"id": "s", "title": "T", "fields": [{"key": "g", "type": "chart", "label": "G", "chart": {"kind": "3d"}}]}
+        ],
+    }
+    res = call(c, "validate_form", {"definition": bad})[1]
+    assert res["valid"] is False and "Type de graphique" in str(res["problems"])

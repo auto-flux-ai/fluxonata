@@ -153,6 +153,14 @@ class GitJob(models.Model):
 
     class Meta:
         ordering = ["-id"]
+        constraints = [
+            # Une seule opération Git active par espace : la base tranche quand deux demandes arrivent en même temps.
+            models.UniqueConstraint(
+                fields=["workspace"],
+                condition=models.Q(status__in=["queued", "running"]),
+                name="uniq_active_git_job_per_workspace",
+            )
+        ]
 
 
 class StepComment(models.Model):

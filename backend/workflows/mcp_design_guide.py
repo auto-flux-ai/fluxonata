@@ -695,6 +695,37 @@ FORM_FULL_EXAMPLE = {
     ],
 }
 
+FORM_CHART_EXAMPLE = {
+    "version": 1,
+    "sections": [
+        {
+            "id": "s1",
+            "title": "Résultat",
+            "fields": [
+                {"key": "intro", "type": "paragraph", "label": "Chiffres du trimestre."},
+                {
+                    "key": "ventes_graph",
+                    "type": "chart",
+                    "label": "Ventes et coûts par mois",
+                    "chart": {"kind": "bar", "x": "mois", "y": ["ventes", "couts"], "unit": "k€"},
+                },
+                {
+                    "key": "part_graph",
+                    "type": "chart",
+                    "label": "Répartition des coûts",
+                    "chart": {
+                        "kind": "pie",
+                        "donut": True,
+                        "x": "poste",
+                        "y": ["montant"],
+                        "rows": [{"poste": "Salaires", "montant": 60}, {"poste": "Loyers", "montant": 25}],
+                    },
+                },
+                {"key": "commentaire", "type": "textarea", "label": "Commentaire"},
+            ],
+        }
+    ],
+}
 FORM_RULES_EXAMPLE = {
     "version": 1,
     "sections": [
@@ -803,6 +834,7 @@ TOPIC_SUMMARY = {
     "ansible": "actions et étapes Ansible, rôles, inventaires",
     "skill": "skills IA",
     "coffre": "étape Coffre (HashiCorp Vault) : chercher, lire, références de secrets (débridage total)",
+    "graphiques": "graphiques dans un formulaire (histogramme, courbe, nuage de points, camembert, radar) : bloc `chart`, données d'un workflow",
     "parcours": "parcours guidé : étape Formulaire `ask` (questions, étapes techniques entre elles, retour en arrière)",
     "flux": "flux RSS / Atom : étape `feed`, filtre d'éléments, déclencheurs de flux et de flux continu",
     "httppublic": "étape `http_public` : appeler un service SANS authentification (aucune connexion)",
@@ -818,6 +850,7 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "erreurs": ("error_handling",),
     "declencheurs": ("trigger_inputs",),
     "listes": ("form_source",),
+    "graphiques": ("form_chart", "guided"),
     "form": ("form", "form_full", "form_rules", "form_source"),
     "controles": ("controls",),
     "action": ("action",),
@@ -854,13 +887,27 @@ GUIDED_GUIDE = (
     "Le formulaire est créé avant (create_form, la version publiée est figée à la publication du workflow ; un brouillon non publié est refusé : dites à la personne de le publier). "
     "Sorties lues par la suite : `steps.<id>.output.answers.<clé du champ>`, `answered_by`, `answered_at`, `turn`. "
     "DÉMARCHE : 1) un formulaire par question (create_form), 2) ask → étapes techniques (lecture `http`/`http_public`/`sql`/`vault`, `transform`, contrôles) → ask suivant, 3) `condition` ou `switch` sur `answers.<clé>` pour choisir la question suivante, "
-    "4) `prefill` pour proposer à la question suivante ce que les étapes techniques ont trouvé. "
+    "4) `prefill` pour proposer à la question suivante ce que les étapes techniques ont trouvé (pour un bloc graphique `chart` du formulaire : les lignes à dessiner, voir le topic `graphiques`). "
     "RETOUR EN ARRIÈRE : la personne peut revenir à la question précédente ; les étapes situées après sont ANNULÉES et recalculées à la nouvelle réponse : n'y mettez que des étapes refaisables, sans effet définitif (pas d'envoi, d'écriture ni de suppression avant la dernière question ; mettez l'action finale après la dernière question, `allow_back: false` sur celle qui la précède si le retour devient impossible). "
     "LIMITES : seule la personne qui a lancé répond (ni un autre utilisateur, ni un déclencheur sans personne : une planification ou un webhook ne convient pas à un parcours) ; pas de liste dynamique alimentée par un service dans ce formulaire ; pas de question dans un sous-workflow ; "
     "l'essai à blanc simule la question (réponses vides) : prévoyez des branches qui tolèrent des réponses vides, ou donnez `prefill`. "
     "Pour qu'il apparaisse dans le catalogue, une personne publie le workflow et le range au catalogue. Dites-lui aussi que « Traitement en cours » s'affiche entre deux questions pendant les étapes techniques."
 )
 
+CHART_GUIDE = (
+    "GRAPHIQUES D'UN FORMULAIRE. Un champ de type `chart` est un BLOC D'AFFICHAGE (comme `paragraph`) : il n'a pas de valeur, n'est ni lié à une entrée du workflow ni envoyé à la soumission. "
+    'Forme : {key, type: "chart", label? (titre, 160 caractères au plus), chart: {kind, x?, y?, rows?, donut?, stacked?, unit?}, visible_if?, layout?, rules?} ; aucune autre clé (pas de `required`, `help`, `options`…). '
+    "`kind` : `bar` (histogramme), `line` (courbe), `scatter` (nuage de points), `pie` (camembert), `radar`. "
+    "LIGNES : le graphique dessine une LISTE DE LIGNES (objets plats : texte, nombre, booléen ou null ; 200 lignes au plus, 20 colonnes par ligne, texte de 200 caractères au plus). "
+    "`x` = colonne des catégories (bar, line, pie, radar) ou de la position horizontale (scatter) ; `y` = colonnes numériques tracées, une SÉRIE chacune (8 au plus ; une seule pour `scatter` et `pie`) ; sans `x` ni `y`, la première colonne nomme les catégories et les colonnes numériques sont tracées. "
+    "`donut: true` (pie seulement : anneau), `stacked: true` (bar seulement : barres empilées), `unit` (12 caractères au plus, affiché avec les valeurs, par exemple « % » ou « € »). "
+    'D\'OÙ VIENNENT LES DONNÉES : 1) `chart.rows` écrites dans le formulaire (données fixes, ou exemple) ; 2) UN WORKFLOW : dans une étape `ask` (parcours guidé), `prefill: {<clé du bloc graphique>: <expression>}` donne les lignes calculées par les étapes précédentes, par exemple `{"ventes_graph": "{{ steps.lecture.output.rows }}"}` (la sortie `rows` d\'une étape `sql`, la liste d\'une `transform`…) ; elles REMPLACENT `chart.rows`. '
+    "Le serveur réduit ce que le workflow calcule : seules les listes d'objets plats sont gardées, au plus 200 lignes, 20 colonnes ; tout autre contenu (liste imbriquée, objet) est écarté. "
+    "AFFICHER LE RÉSULTAT D'UN WORKFLOW : placez une dernière étape `ask` dont le formulaire contient les blocs `paragraph` et `chart` voulus (et au besoin un champ de commentaire ou d'accusé de lecture), avec `allow_back: false`. Sur un formulaire d'ENTRÉE (avant le workflow) ou un formulaire public, seules les `rows` écrites dans le formulaire sont possibles : aucune donnée de workflow n'existe encore. "
+    "RENDU : graphique SVG dessiné par l'interface, avec légende, infobulle sur chaque marque, un lien « Voir les données » (le même contenu en tableau, lisible au clavier et par un lecteur d'écran) ; aucun script, aucun HTML venant des données. "
+    "VALIDATION : `validate_form` / `create_form` / `update_form` refusent un graphique mal formé (type inconnu, trop de colonnes ou de lignes, valeur imbriquée, option hors de son type). Le texte des étiquettes est du texte simple. "
+    "Un graphique est un bloc : il ne peut pas être placé dans un contrôle personnalisé (sous-champs), et les règles de condition peuvent seulement le montrer ou le masquer."
+)
 HTTP_PUBLIC_GUIDE = (
     "ÉTAPE `http_public` : appelle une adresse PUBLIQUE sans connexion ni authentification (API ouverte, page JSON, webhook sortant sans secret). "
     'Forme : {id, type: "http_public", name, url (http/https complète, expressions permises, SANS identifiant ni mot de passe dans l\'adresse), method (GET|POST|PUT|PATCH|DELETE), query?, headers?, body?, body_format? (json|form|multipart|file), timeout_seconds? (1-60), pagination?, mode: test|reel}. '
@@ -1033,7 +1080,7 @@ def guide(topic: str, workspace=None) -> dict:
         ),
         "form": (
             "FORMULAIRE. Définition = {version:1, sections:[{id, title, fields:[{key, type, label, required?, help?, placeholder?, default?, options?, visible_if?}]}]}. "
-            f"Types de champ : {_types(formengine.FIELD_TYPES)} ; blocs de mise en page : {_types(formengine.BLOCK_TYPES)}. `key` : lettre ou _, puis lettres/chiffres/_ (64 max). "
+            f"Types de champ : {_types(formengine.FIELD_TYPES)} ; blocs de mise en page : {_types(formengine.BLOCK_TYPES)}. `key` : lettre ou _, puis lettres/chiffres/_ (64 max). Un bloc `chart` dessine un graphique (histogramme, courbe, nuage de points, camembert, radar) : topic `graphiques`. "
             'Les champs `select`, `radio`, `combobox`, `checkbox_list` exigent `options` OU une `source` lue dans un service (topic `listes`). Pas de clé `id` sur un champ. Un champ `checkbox_list` peut porter `display: "dual"` (liste double : disponibles / sélectionnés, avec recherche et mise en ordre ; la valeur suit l\'ordre choisi ; titres de colonnes facultatifs `available_label` / `chosen_label`, 60 caractères au plus, avec `display: "dual"` seulement) ; `display: "list"` ou rien = cases à cocher ; aucun autre type de champ n\'a de `display`. '
             "Pour qu'un formulaire alimente un workflow, chaque entrée obligatoire du workflow doit être demandée par un champ de même nom (sinon `map` : "
             "{entrée du workflow: clé du champ}) et de type compatible (attach_form le vérifie). "
@@ -1106,6 +1153,7 @@ def guide(topic: str, workspace=None) -> dict:
         "form_full": FORM_FULL_EXAMPLE,
         "controls": CONTROL_EXAMPLES,
         "form_rules": FORM_RULES_EXAMPLE,
+        "form_chart": FORM_CHART_EXAMPLE,
         "action": ACTION_EXAMPLE,
         "ansible_action": ANSIBLE_ACTION_EXAMPLE,
         "skill": SKILL_EXAMPLE,
@@ -1113,6 +1161,7 @@ def guide(topic: str, workspace=None) -> dict:
     }
     sections["coffre"] = VAULT_GUIDE
     sections["parcours"] = GUIDED_GUIDE
+    sections["graphiques"] = CHART_GUIDE
     sections["flux"] = _feed_guide()
     sections["httppublic"] = HTTP_PUBLIC_GUIDE
     if topic == "index":

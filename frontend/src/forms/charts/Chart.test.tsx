@@ -1,0 +1,153 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import { DefinitionForm } from "../DefinitionForm";
+import { visibleState } from "../logic";
+import type { FormDefinition } from "../types";
+import { Chart } from "./Chart";
+import { ChartProperties, parseRows } from "./ChartProperties";
+import type { ChartKind } from "./model";
+
+const rows = [
+  { mois: "Jan", ventes: 3, couts: 2 },
+  { mois: "Fév", ventes: 5, couts: 4 },
+  { mois: "Mar", ventes: 4, couts: 6 },
+];
+const kinds: ChartKind[] = ["bar", "line", "scatter", "pie", "radar"];
+
+describe("Chart", () => {
+  it.each(kinds)("draws a %s chart as an image with a description and the same numbers as a table", (kind) => {
+    const scatter = kind === "scatter";
+    const { container } = render(
+      <Chart config={{ kind, x: scatter ? "couts" : "mois", y: scatter || kind === "pie" ? ["ventes"] : ["ventes", "couts"] }} data={rows} title="Ventes" />,
+    );
+    expect(screen.getByRole("img", { name: /\d/ })).toBeInTheDocument(); // le nom de l'image résume le graphique
+    expect(screen.getByText("Ventes")).toBeInTheDocument();
+    expect(container.querySelectorAll("svg title").length).toBeGreaterThan(0); // une infobulle par marque
+    expect(container.querySelector("details table")).not.toBeNull();
+    expect(container.querySelector("script, foreignObject")).toBeNull();
+  });
+  it("shows a legend only when there is more than one series (or a pie)", () => {
+    const { container, rerender } = render(<Chart config={{ kind: "bar", x: "mois", y: ["ventes"] }} data={rows} />);
+    expect(container.querySelector(".ch-legend")).toBeNull();
+    rerender(<Chart config={{ kind: "bar", x: "mois", y: ["ventes", "couts"] }} data={rows} />);
+    expect(within(container.querySelector(".ch-legend") as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+    rerender(<Chart config={{ kind: "pie", x: "mois", y: ["ventes"] }} data={rows} />);
+    expect(within(container.querySelector(".ch-legend") as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
+  });
+  it("puts the unit and the exact values in the tooltips and the table", () => {
+    const { container } = render(<Chart config={{ kind: "bar", x: "mois", y: ["ventes"], unit: "k€" }} data={rows} />);
+    expect(container.querySelector("rect title")?.textContent).toBe("Jan · ventes : 3 k€");
+    expect(within(container.querySelector("details table") as HTMLElement).getByRole("rowheader", { name: "Fév" })).toBeInTheDocument();
+  });
+  it("draws a stacked bar, a ring and a lone slice without failing", () => {
+    const { container, rerender } = render(<Chart config={{ kind: "bar", x: "mois", y: ["ventes", "couts"], stacked: true }} data={rows} />);
+    expect(container.querySelectorAll("rect.ch-mark")).toHaveLength(6);
+    rerender(<Chart config={{ kind: "pie", donut: true, x: "mois", y: ["ventes"] }} data={[{ mois: "seul", ventes: 7 }]} />);
+    expect(container.querySelectorAll("path.ch-slice")).toHaveLength(1);
+    expect(container.querySelector("path.ch-slice")?.getAttribute("d")).not.toContain("NaN");
+  });
+  it("lets the workflow's rows replace the ones written in the form", () => {
+    render(<Chart config={{ kind: "bar", x: "a", y: ["b"], rows: [{ a: "écrit", b: 1 }] }} data={[{ a: "calculé", b: 2 }]} />);
+    expect(screen.getByRole("rowheader", { name: "calculé", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByRole("rowheader", { name: "écrit", hidden: true })).toBeNull();
+  });
+  it("says why there is nothing to draw", () => {
+    render(<Chart config={{ kind: "bar" }} data={[]} title="Vide" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Vide : Aucune donnée à afficher.");
+  });
+  it("shows text and numbers from the data as text, never as markup or script", () => {
+    const evil = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>';
+    const { container } = render(<Chart config={{ kind: "bar", x: "a", y: ["b"] }} data={[{ a: evil, b: 1 }]} title={evil} />);
+    expect(container.querySelector("img, script")).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+    expect(container.textContent).toContain("<img src=x");
+  });
+  it("tells when it cut the rows", () => {
+    render(<Chart config={{ kind: "bar", x: "a", y: ["b"] }} data={Array.from({ length: 250 }, (_, i) => ({ a: String(i), b: i }))} />);
+    expect(screen.getByText(/premières lignes/)).toBeInTheDocument();
+  });
+});
+
+const definition: FormDefinition = {
+  version: 1,
+  sections: [
+    {
+      id: "s",
+      title: "S",
+      fields: [
+        { key: "g", type: "chart", label: "Courbe", chart: { kind: "line", x: "a", y: ["b"], rows: [{ a: "fixe", b: 1 }] } },
+        { key: "note", type: "text", label: "Note" },
+      ],
+    },
+  ],
+};
+function Harness({ values: initial }: { values: Record<string, unknown> }) {
+  const [values, setValues] = useState(initial);
+  return (
+    <>
+      <DefinitionForm definition={definition} values={values} onChange={setValues} />
+      <output aria-label="envoi">{JSON.stringify(visibleState(definition, values).kept)}</output>
+    </>
+  );
+}
+
+describe("a chart in a form", () => {
+  it("is drawn from the form's rows, or from the values the workflow gave, and is never part of what is sent", async () => {
+    const u = userEvent.setup();
+    const { unmount } = render(<Harness values={{}} />);
+    expect(screen.getByRole("img")).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "fixe", hidden: true })).toBeInTheDocument();
+    unmount();
+    render(<Harness values={{ g: [{ a: "calculé", b: 9 }], note: "" }} />);
+    expect(screen.getByRole("rowheader", { name: "calculé", hidden: true })).toBeInTheDocument();
+    await u.type(screen.getByLabelText("Note"), "ok");
+    expect(JSON.parse(screen.getByLabelText("envoi").textContent ?? "{}")).toEqual({ note: "ok" });
+  });
+});
+
+describe("ChartProperties", () => {
+  it("accepts a list of flat rows and says what is wrong otherwise", () => {
+    expect(parseRows("")).toEqual({ rows: [] });
+    expect(parseRows('[{"a":1,"b":"x","c":null,"d":true}]')).toEqual({ rows: [{ a: 1, b: "x", c: null, d: true }] });
+    expect(parseRows("{")).toEqual({ error: "Ce n'est pas du JSON valide." });
+    expect(parseRows('{"a":1}')).toHaveProperty("error");
+    expect(parseRows('[{"a":[1]}]')).toHaveProperty("error");
+    expect(parseRows(JSON.stringify(Array.from({ length: 201 }, () => ({ a: 1 }))))).toHaveProperty("error");
+  });
+  it("changes the kind and drops the options that belong to another kind", async () => {
+    const u = userEvent.setup();
+    let field = { key: "g", type: "chart" as const, label: "G", chart: { kind: "bar" as ChartKind, stacked: true, y: ["a", "b"] } };
+    const { rerender } = render(
+      <ChartProperties
+        field={field}
+        onChange={(f) => {
+          field = f as typeof field;
+        }}
+      />,
+    );
+    await u.selectOptions(screen.getByLabelText("Type de graphique"), "pie");
+    expect(field.chart).toMatchObject({ kind: "pie", y: ["a"] });
+    expect(field.chart).not.toHaveProperty("stacked", true);
+    rerender(<ChartProperties field={field} onChange={() => undefined} />);
+    expect(screen.getByLabelText("En anneau")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Barres empilées")).toBeNull();
+  });
+  it("keeps what is typed when the rows are not valid yet", () => {
+    let calls = 0;
+    render(
+      <ChartProperties
+        field={{ key: "g", type: "chart", label: "G", chart: { kind: "bar" } }}
+        onChange={() => {
+          calls++;
+        }}
+      />,
+    );
+    const box = screen.getByLabelText(/Lignes de données/);
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.change(box, { target: { value: "[{" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("JSON");
+    expect(calls).toBe(1); // seule la liste vide (valable) a été enregistrée, pas le JSON cassé
+  });
+});

@@ -7,6 +7,7 @@ placed. Fields are evaluated after the ones they read; fields that read each oth
 again, up to MAX_PASSES times, until nothing changes. A loop through a calculated value is refused.
 """
 
+import math
 import re
 from datetime import date
 from typing import cast
@@ -30,8 +31,11 @@ FIELD_TYPES = {
     "custom": "object",  # the real type depends on the control: see produces()
 }
 CHOICE_TYPES = {"select", "radio", "combobox", "checkbox_list"}
-# content blocks: text and separators of the page. They carry no value, are not bound to an input and cannot be required.
-BLOCK_TYPES = {"heading", "paragraph", "divider"}
+# content blocks: text, separators and charts of the page. They carry no value, are not bound to an input and cannot be required.
+BLOCK_TYPES = {"heading", "paragraph", "divider", "chart"}
+CHART_KINDS = ("bar", "line", "scatter", "pie", "radar")
+CHART_KEYS = {"kind", "x", "y", "rows", "donut", "stacked", "unit"}
+MAX_CHART_ROWS, MAX_CHART_SERIES, MAX_CHART_COLUMNS, MAX_CHART_TEXT = 200, 8, 20, 200
 GRID_COLUMNS, MAX_ROWS_GRID, MAX_HEIGHT = 12, 200, 8
 MAX_SECTIONS, MAX_FIELDS, MAX_OPTIONS, MAX_COLUMNS, MAX_ROWS = 20, 100, 200, 12, 100
 MAX_TEXT, MAX_LONG_TEXT = 1000, 10_000
@@ -65,8 +69,9 @@ FIELD_KEYS = {
     "display",
     "available_label",
     "chosen_label",
+    "chart",
 }
-BLOCK_KEYS = {"key", "label", "type", "visible_if", "layout", "level", "rules"}
+BLOCK_KEYS = {"key", "label", "type", "visible_if", "layout", "level", "rules", "chart"}
 SECTION_KEYS = {"id", "title", "description", "fields"}
 CHECKBOX_DISPLAYS = (
     "list",
@@ -325,16 +330,91 @@ def _check_key(field: dict, path: str, earlier: list[str]) -> dict[str, str]:
 
 
 def _check_block(field: dict, path: str, kind: str) -> dict[str, str]:
-    """A content block (title, paragraph, divider): its text, level and visibility."""
+    """A content block (title, paragraph, divider, chart): its text, level, visibility and, for a chart, what it draws."""
     out: dict[str, str] = {}
     limit = 2000 if kind == "paragraph" else 160
-    if not _text(field.get("label", ""), limit) or (kind != "divider" and not field.get("label")):
+    if "chart" in field and kind != "chart":
+        out[f"{path}.chart"] = "Seul un graphique a une configuration de graphique."
+    if kind == "chart":
+        out.update(_check_chart(field.get("chart"), f"{path}.chart"))
+    if not _text(field.get("label", ""), limit) or (kind not in ("divider", "chart") and not field.get("label")):
         out[f"{path}.label"] = f"Un texte de {limit} caractères au plus est obligatoire."
     if "level" in field and field["level"] not in (2, 3, 4):
         out[f"{path}.level"] = "Niveau de titre : 2, 3 ou 4."
     rule = field.get("visible_if")
     if rule not in (None, "") and not isinstance(rule, str):
         out[f"{path}.visible_if"] = "Une expression est attendue."
+    return out
+
+
+def _is_cell(v) -> bool:
+    """A value a chart row may hold: text, a finite number, a boolean or nothing (a list or an object is never drawn)."""
+    if isinstance(v, bool) or v is None:
+        return True
+    if isinstance(v, int):
+        return True
+    return isinstance(v, float) and math.isfinite(v) or isinstance(v, str) and len(v) <= MAX_CHART_TEXT
+
+
+def _check_chart_rows(rows, path: str) -> dict[str, str]:
+    if not isinstance(rows, list) or len(rows) > MAX_CHART_ROWS:
+        return {path: f"Une liste de {MAX_CHART_ROWS} lignes au plus est attendue."}
+    for i, row in enumerate(rows):
+        ok = isinstance(row, dict) and len(row) <= MAX_CHART_COLUMNS
+        if not ok or not all(isinstance(k, str) and 0 < len(k) <= 64 and _is_cell(v) for k, v in row.items()):
+            return {
+                f"{path}[{i}]": f"Une ligne est un objet de {MAX_CHART_COLUMNS} colonnes au plus, aux valeurs simples (texte, nombre, booléen)."
+            }
+    return {}
+
+
+def _check_chart(chart, path: str) -> dict[str, str]:
+    """The configuration of a chart block: its kind, the columns it reads, the rows written in the form (all bounded)."""
+    if not isinstance(chart, dict) or set(chart) - CHART_KEYS:
+        return {path: "Configuration de graphique invalide."}
+    out: dict[str, str] = {}
+    kind = chart.get("kind")
+    if kind not in CHART_KINDS:
+        out[f"{path}.kind"] = f"Type de graphique : {', '.join(CHART_KINDS)}."
+    if "x" in chart and not (isinstance(chart["x"], str) and 0 < len(chart["x"]) <= 64):
+        out[f"{path}.x"] = "Un nom de colonne est attendu."
+    y = chart.get("y", [])
+    if (
+        not isinstance(y, list)
+        or len(y) > MAX_CHART_SERIES
+        or not all(isinstance(c, str) and 0 < len(c) <= 64 for c in y)
+    ):
+        out[f"{path}.y"] = f"Une liste de {MAX_CHART_SERIES} colonnes au plus est attendue."
+    elif kind in ("scatter", "pie") and len(y) > 1:
+        out[f"{path}.y"] = "Ce graphique ne trace qu'une colonne."
+    if "rows" in chart:
+        out.update(_check_chart_rows(chart["rows"], f"{path}.rows"))
+    for flag, only in (("donut", "pie"), ("stacked", "bar")):
+        if flag in chart and (not isinstance(chart[flag], bool) or (chart[flag] and kind != only)):
+            out[f"{path}.{flag}"] = f"Option réservée au graphique « {only} »."
+    if "unit" in chart and not _text(chart["unit"], 12):
+        out[f"{path}.unit"] = "12 caractères au plus."
+    return out
+
+
+def clean_chart_rows(value) -> list[dict]:
+    """What a workflow computed for a chart, made safe before it is stored and sent to the browser: at most MAX_CHART_ROWS rows, each a flat
+    object of simple values (the rest is dropped, long text cut). Anything that is not a list of objects gives no rows."""
+    if not isinstance(value, list):
+        return []
+    out = []
+    for row in value[:MAX_CHART_ROWS]:
+        if isinstance(row, dict):
+            out.append(
+                {
+                    str(k)[:64]: (v[:MAX_CHART_TEXT] if isinstance(v, str) else v)
+                    for k, v in list(row.items())[:MAX_CHART_COLUMNS]
+                    if isinstance(v, str)
+                    or isinstance(v, int)
+                    or (isinstance(v, float) and math.isfinite(v))
+                    or v is None
+                }
+            )
     return out
 
 

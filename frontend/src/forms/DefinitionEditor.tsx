@@ -71,6 +71,7 @@ const BLOCK_DEFAULTS: Record<string, Partial<FormField>> = {
   heading: { label: "Titre de la partie", level: 3 },
   paragraph: { label: "Texte d'explication à compléter." },
   divider: { label: "" },
+  chart: { label: "Graphique", chart: { kind: "bar", x: "categorie", y: ["valeur"], rows: [{ categorie: "A", valeur: 3 }, { categorie: "B", valeur: 5 }, { categorie: "C", valeur: 2 }] } },
 };
 const HISTORY = 100;
 

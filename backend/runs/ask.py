@@ -48,6 +48,11 @@ def start(run: WorkflowRun, node: dict, sr: StepRun, ctx: dict) -> FormInteracti
     computed = computed if isinstance(computed, dict) else {}
     last = run.interactions.filter(node_id=node["id"]).filter(answers__isnull=False).order_by("-turn").first()
     prefill = {**computed, **((last.answers or {}) if last else {})}
+    for field in formengine.iter_fields(
+        definition
+    ):  # a chart receives rows, bounded and flat, whatever the workflow computed
+        if field.get("type") == "chart" and field.get("key") in prefill:
+            prefill[field["key"]] = formengine.clean_chart_rows(prefill[field["key"]])
     turn = (run.interactions.aggregate(m=Max("turn"))["m"] or 0) + 1
     return FormInteraction.objects.create(
         run=run,

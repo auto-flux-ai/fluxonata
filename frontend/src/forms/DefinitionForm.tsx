@@ -8,6 +8,7 @@ import { waitingFor } from "./serviceParams";
 import { canLoad, fillValue, type State } from "./rules";
 import { styleProps } from "./style";
 import { isBlock, type FieldOption, type FormDefinition, type FormField, type Layout } from "./types";
+import { Chart } from "./charts/Chart";
 import "./forms.css";
 
 /** Asks the server (which asks the service, through a connection) for the options of a dynamic list, or for the whole
@@ -96,7 +97,7 @@ export function DefinitionForm({ definition, values, onChange, errors = {}, disa
           const at = { "--c": (l?.col ?? 1) - col0, "--s": l?.span ?? 12, "--r": l?.row ?? 1, "--h": h } as CSSProperties;
           return (
             <div key={f.key} className={`fb-cell${h > 1 ? " fb-tall" : ""}`} style={at} data-key={f.key} data-type={f.type}>
-              {isBlock(f.type) ? <Block field={{ ...f, label: states.get(f.key)?.label ?? f.label }} /> : <FieldInput field={f} state={states.get(f.key)} value={values[f.key]} values={values} error={errors[f.key]} disabled={disabled} lookup={lookup} idPrefix={idPrefix} onChange={(v) => set(f.key, v)} />}
+              {isBlock(f.type) ? <Block field={{ ...f, label: states.get(f.key)?.label ?? f.label }} data={values[f.key]} /> : <FieldInput field={f} state={states.get(f.key)} value={values[f.key]} values={values} error={errors[f.key]} disabled={disabled} lookup={lookup} idPrefix={idPrefix} onChange={(v) => set(f.key, v)} />}
             </div>
           );
         };
@@ -160,7 +161,8 @@ export function DefinitionForm({ definition, values, onChange, errors = {}, disa
 }
 
 /** Plain text only: whatever a designer types is shown as text, never as markup. */
-function Block({ field }: { field: FormField }) {
+function Block({ field, data }: { field: FormField; data?: unknown }) {
+  if (field.type === "chart") return field.chart ? <Chart config={field.chart} data={data} title={field.label} /> : null;
   if (field.type === "heading") {
     const Tag = (`h${field.level ?? 3}`) as "h2" | "h3" | "h4";
     return <Tag className="fb-heading">{field.label}</Tag>;

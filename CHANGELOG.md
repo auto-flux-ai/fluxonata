@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Formulaires : bloc graphique ; courses logiques tranchees par la base**
+
+- Courses logiques : une seule evaluation IA, operation Git ou promotion vivante, tranchee par la base
+- Formulaires : bloc graphique (histogramme, courbe, nuage de points, camembert, radar)
+
+## Modifications
+
 **API : une violation d'unicite concurrente repond 409 au lieu de 500 (gestionnaire d'erreurs global)**
 
 - API : une violation d'unicite concurrente repond 409 au lieu de 500 (gestionnaire d'erreurs global)

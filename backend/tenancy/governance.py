@@ -4,11 +4,12 @@
 The decision applied is stored in the run definition so it can be audited later.
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from audit.models import record
+from core.dberrors import unique_violation
 
 from .models import DEFAULT_POLICY, Environment, PolicyVersion, Promotion
 from .permissions import APPROVE, PUBLISH, has_perm
@@ -80,22 +81,30 @@ def request_promotion(workflow_version, environment, user, comment="") -> Promot
         raise ValidationError({"environment": "Aucune promotion n'est nécessaire en développement."})
     if approved_promotion(workflow_version, environment):
         raise ValidationError({"environment": "Cette version est déjà promue dans cet environnement."})
+    pending = ValidationError({"environment": "Une demande est déjà en attente de revue."})
     if Promotion.objects.filter(
         workflow_version=workflow_version, environment=environment, status=Promotion.Status.REQUESTED
     ).exists():
-        raise ValidationError({"environment": "Une demande est déjà en attente de revue."})
+        raise pending
     pv, rules = current_policy(workspace)
     review_needed = environment.kind == Environment.Kind.PROD and rules["promotion_requires_review"]
-    promo = Promotion.objects.create(
-        workspace=workspace,
-        workflow_version=workflow_version,
-        environment=environment,
-        requested_by=user,
-        comment=comment[:500],
-        policy_version=pv,
-        status=Promotion.Status.REQUESTED if review_needed else Promotion.Status.APPROVED,
-        decided_at=None if review_needed else timezone.now(),
-    )
+    try:
+        # Point de sauvegarde : la contrainte d'unicité partielle tranche si une autre demande vient de passer.
+        with transaction.atomic():
+            promo = Promotion.objects.create(
+                workspace=workspace,
+                workflow_version=workflow_version,
+                environment=environment,
+                requested_by=user,
+                comment=comment[:500],
+                policy_version=pv,
+                status=Promotion.Status.REQUESTED if review_needed else Promotion.Status.APPROVED,
+                decided_at=None if review_needed else timezone.now(),
+            )
+    except IntegrityError as exc:
+        if unique_violation(exc) is None:
+            raise
+        raise pending from None
     record(
         "promotion.request",
         actor=user,

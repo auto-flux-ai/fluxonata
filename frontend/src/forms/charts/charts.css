@@ -1,0 +1,26 @@
+/* Charts of the forms: only the app's tokens, and a palette whose every color keeps 3:1 against the white of the cards. */
+.ch { --ch-0: #0e7490; --ch-1: #b45309; --ch-2: #6d28d9; --ch-3: #be185d; --ch-4: #15803d; --ch-5: #1d4ed8; --ch-6: #b91c1c; --ch-7: #475569; margin: 0; min-width: 0; }
+.ch-title { font-weight: 600; margin-bottom: 6px; }
+.ch-svg { width: 100%; height: auto; display: block; max-height: 420px; }
+.ch-axes text { fill: var(--muted); font-size: 12px; }
+.ch-unit { font-style: italic; }
+.ch-grid { stroke: var(--border); stroke-width: 1; }
+.ch-zero { stroke: var(--border-strong); stroke-width: 1; }
+.ch-mark { fill: var(--c); }
+.ch-slice { stroke: var(--surface); stroke-width: 2; }
+.ch-dot { fill-opacity: .75; stroke: var(--surface); stroke-width: 1; }
+.ch-line { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.ch-line + .ch-mark { stroke: var(--surface); stroke-width: 1.5; }
+.ch-area { fill: var(--c); fill-opacity: .18; stroke: var(--c); stroke-width: 2; }
+.ch-mark:hover { opacity: .85; }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 6px 0 0; padding: 0; font-size: var(--fs-sm); }
+.ch-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ch-key { width: 12px; height: 12px; border-radius: 3px; background: var(--c); display: inline-block; }
+.ch-data { margin-top: 8px; font-size: var(--fs-sm); }
+.ch-data summary { cursor: pointer; color: var(--link); }
+.ch-scroll { overflow: auto; max-height: 260px; margin-top: 6px; }
+.ch-data table { border-collapse: collapse; }
+.ch-data th, .ch-data td { border: 1px solid var(--border); padding: 3px 10px; text-align: right; }
+.ch-data th[scope="row"], .ch-data thead th:first-child { text-align: left; }
+.ch-empty { margin: 0; }
+@media print { .ch-data { display: none; } }

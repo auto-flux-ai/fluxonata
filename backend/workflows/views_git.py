@@ -1,11 +1,13 @@
 """Git synchronisation: configuration of the repository and the operations (run by a worker, followed by polling)."""
 
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.models import record
+from core.dberrors import unique_violation
 from tenancy.permissions import ADMINISTER, EDIT, get_workspace
 from vault.models import Connection
 
@@ -90,14 +92,21 @@ class GitJobsView(APIView):
             raise serializers.ValidationError({"kind": "check, push, pull_preview ou pull_apply."})
         if not GitRepo.objects.filter(workspace=ws).exists():
             raise serializers.ValidationError({"detail": "Configurez d'abord le dépôt Git."})
+        busy = serializers.ValidationError({"detail": "Une opération Git est déjà en cours pour cet espace."})
         if GitJob.objects.filter(workspace=ws, status__in=[GitJob.Status.QUEUED, GitJob.Status.RUNNING]).exists():
-            raise serializers.ValidationError({"detail": "Une opération Git est déjà en cours pour cet espace."})
-        job = GitJob.objects.create(
-            workspace=ws,
-            kind=kind,
-            params={"overwrite": bool(request.data.get("overwrite"))},
-            requested_by=request.user,
-        )
+            raise busy
+        try:
+            with transaction.atomic():  # la contrainte d'unicité partielle tranche si une autre demande vient de passer
+                job = GitJob.objects.create(
+                    workspace=ws,
+                    kind=kind,
+                    params={"overwrite": bool(request.data.get("overwrite"))},
+                    requested_by=request.user,
+                )
+        except IntegrityError as exc:
+            if unique_violation(exc) is None:
+                raise
+            raise busy from None
         return Response(_job_row(job), status=202)
 
 

@@ -10,6 +10,7 @@ import { ChoiceSourceOverlay, ServiceOverlay } from "./ServiceOverlay";
 import { FormIcon, IconLabel, type FormIconName } from "./FormIcon";
 import { describeEffect, sentence } from "./rules";
 import { RulesOverlay } from "./rules/RulesOverlay";
+import { ChartProperties } from "./charts/ChartProperties";
 import { CHOICE_TYPES, FIELD_TYPES, PART_TYPES, PRODUCES, isBlock, type DataFieldType, type DataSource, type FieldOption, type FieldType, type FormField, type GridColumn } from "./types";
 
 export interface InputInfo { name: string; type: string; required: boolean }
@@ -70,6 +71,14 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
       {rulesOpen && <RulesOverlay field={field} earlier={earlier} calcFields={calcFields} tab={rulesOpen} onApply={onChange} onClose={() => setRulesOpen(false)} />}
     </fieldset>
   );
+  if (field.type === "chart") {
+    return (
+      <div>
+        <ChartProperties field={field} onChange={onChange} />
+        {rule}
+      </div>
+    );
+  }
   if (isBlock(field.type)) {
     return (
       <div>

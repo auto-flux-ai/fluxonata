@@ -1,8 +1,8 @@
 export type DataFieldType = "text" | "textarea" | "number" | "email" | "date" | "select" | "radio" | "combobox" | "checkbox" | "checkbox_list" | "datagrid" | "custom";
 /** Content blocks: text and separators of the page. No value, not bound to a workflow input. */
-export type BlockType = "heading" | "paragraph" | "divider";
+export type BlockType = "heading" | "paragraph" | "divider" | "chart";
 export type FieldType = DataFieldType | BlockType;
-export const BLOCK_TYPES: BlockType[] = ["heading", "paragraph", "divider"];
+export const BLOCK_TYPES: BlockType[] = ["heading", "paragraph", "divider", "chart"];
 export const isBlock = (t: FieldType): t is BlockType => (BLOCK_TYPES as string[]).includes(t);
 
 /** Placement on the 12-column grid of a section: a row, a first column and a width in columns. */
@@ -48,6 +48,8 @@ export interface FormField {
   rules?: import("./rules").Rule[];
   /** Formula of a calculated field (see calc.ts): its value is always the one computed, never typed. */
   compute?: string;
+  /** charts only: what is drawn (kind, columns, rows written in the form); the workflow's own rows replace them (see charts/model.ts) */
+  chart?: import("./charts/model").ChartConfig;
   /** headings only: 2, 3 or 4 */
   level?: 2 | 3 | 4;
   /** custom controls only: the control (and version) this field comes from, with a copy of its description */
@@ -83,6 +85,7 @@ export const FIELD_TYPES: { type: FieldType; label: string; hint: string; group?
   { type: "heading", label: "Titre", hint: "Intitulé d'une partie", group: "content" },
   { type: "paragraph", label: "Texte", hint: "Explication ou consigne", group: "content" },
   { type: "divider", label: "Séparateur", hint: "Trait horizontal", group: "content" },
+  { type: "chart", label: "Graphique", hint: "Histogramme, courbe, camembert…", group: "content" },
 ];
 export const CHOICE_TYPES: FieldType[] = ["select", "radio", "combobox", "checkbox_list"];
 /** Types a control's sub-field may have (no dynamic list or table; a published control may be nested, from the palette). */

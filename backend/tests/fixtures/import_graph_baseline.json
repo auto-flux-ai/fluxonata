@@ -135,6 +135,10 @@
   ],
   [
    "fluxonata",
+   "core"
+  ],
+  [
+   "fluxonata",
    "extensions"
   ],
   [
@@ -300,12 +304,10 @@
  "cycles_fichiers_avec_imports_locaux": [
   [
    "runs.agent",
-   "runs.proposed",
-   "runs.services"
-  ],
-  [
    "runs.alerts",
    "runs.engine",
+   "runs.proposed",
+   "runs.services",
    "triggers.forms"
   ],
   [

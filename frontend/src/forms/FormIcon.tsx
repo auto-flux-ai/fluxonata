@@ -33,6 +33,7 @@ const PATHS = {
   // content blocks
   heading: <path d="M6 4v16M18 4v16M6 12h12" />,
   paragraph: <path d="M13 4v16M9 4v16M13 4H9a4 4 0 0 0 0 8h4" />,
+  chart: <path d="M4 20V11M10 20V4M16 20v-6M22 20H2" />,
   divider: <path d="M3 12h18M7 7l-2-2M17 7l2-2M7 17l-2 2M17 17l2 2" />,
   // placement
   taller: <path d="M12 4v16M9 7l3-3 3 3M9 17l3 3 3-3" />,

@@ -2,24 +2,17 @@
 
 import logging
 
-from django.db import IntegrityError
-from psycopg import errors as pg_errors
 from rest_framework import exceptions
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
+from core.dberrors import unique_violation
+
 log = logging.getLogger(__name__)
 
 
-def _unique_violation(exc: Exception) -> pg_errors.UniqueViolation | None:
-    """La violation d'unicité PostgreSQL derrière une IntegrityError, sinon None (clé étrangère, non-nul, contrainte CHECK : ce sont des bugs,
-    qui restent des erreurs serveur visibles)."""
-    cause = getattr(exc, "__cause__", None)
-    return cause if isinstance(exc, IntegrityError) and isinstance(cause, pg_errors.UniqueViolation) else None
-
-
 def exception_handler(exc, context):
-    if violation := _unique_violation(exc):
+    if violation := unique_violation(exc):
         # Deux requêtes simultanées ont passé le même contrôle « existe déjà » : la contrainte de base tranche (la donnée reste saine), la
         # perdante reçoit une erreur de conflit au lieu d'un 500. Le nom de la contrainte va au journal, pas au client.
         request = context.get("request")

@@ -520,3 +520,18 @@ def test_every_operator_of_the_item_filter_is_named_in_the_feed_topic():
 
     flux = guide("flux")["guide"]
     assert all(o["op"] in flux for o in itemfilter.describe_operators())
+
+
+def test_the_chart_topic_teaches_the_block_its_data_and_how_to_show_a_workflow_result():
+    from workflows.mcp_design_guide import FORM_CHART_EXAMPLE
+
+    index = {t["topic"] for t in guide("index")["topics"]}
+    assert "graphiques" in index
+    text = guide("graphiques")["guide"]
+    kinds = ("bar", "line", "scatter", "pie", "radar")
+    assert all(k in text for k in kinds) and all(
+        w in text for w in ("`chart`", "prefill", "`ask`", "rows", "donut", "stacked", "Voir les données")
+    )
+    assert "graphiques" in guide("form")["guide"] and "`chart`" in guide("parcours")["guide"]
+    assert not formengine.check_definition(FORM_CHART_EXAMPLE)  # l'exemple donné à l'IA est lui-même valable
+    assert "chart" in guide("form")["guide"]  # le type apparaît dans la liste des blocs
