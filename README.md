@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <a href="https://auto-flux-ai.github.io/fluxonata/"><strong>Voir la page de présentation →</strong></a>
+</p>
+
+<p align="center">
   <strong>Plateforme d'orchestration open source et auto-hébergeable</strong><br>
   Concevez des workflows graphiques, exécutez vos actions en toute sécurité, gouvernez qui peut faire quoi.
 </p>

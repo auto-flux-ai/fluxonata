@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Documentation : referencement de la page de presentation**
+
+- Documentation : referencement de la page de presentation (canonical, JSON-LD, Open Graph, robots, sitemap, lien du README)
+
+## Modifications
+
 **Documentation : page de presentation de l'application (GitHub Pages)**
 
 - Documentation : page de presentation de l'application (GitHub Pages)
