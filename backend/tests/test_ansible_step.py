@@ -321,3 +321,25 @@ def test_a_playbook_written_by_an_assistant_must_be_reviewed_before_publication_
     call(c, "update_workflow", {"slug": "par-assistant", "revision": wf.draft_revision, "graph": changed})
     wf.refresh_from_db()
     assert wf.draft_graph["nodes"][0]["ai_review"] is True
+
+
+def test_the_preparation_of_the_step_is_testable_without_the_engine(space):
+    """``runs.ansible_step.prepare`` : paramètres vides retirés, refus avec code/message/suite, sans passer par le moteur."""
+    from runs import ansible_step
+
+    ws, user = space["ws_a"], space["designer"]
+    ctx = {"inputs": {"n": 3}, "vars": {}, "steps": {}}
+    ok = ansible_step.prepare(
+        ws,
+        user,
+        step(inputs={"inventory_ref": "lab", "known_hosts": "k", "limit": "", "forks": "{{ inputs.n }}"}),
+        ctx,
+    )
+    assert ok.inputs == {"inventory_ref": "lab", "known_hosts": "k", "forks": 3}
+    assert ok.action_version.action.slug == "__playbook__"
+    with pytest.raises(ansible_step.AnsibleStepRefused) as bad:
+        ansible_step.prepare(ws, user, step(inputs={"inventory_ref": "lab", "known_hosts": "k", "forks": 99}), ctx)
+    assert bad.value.code == "INPUT_INVALID" and "forks" in bad.value.message
+    with pytest.raises(ansible_step.AnsibleStepRefused) as broken:
+        ansible_step.prepare(ws, user, step(roles=[{"role": "absent", "version": "latest"}]), ctx)
+    assert broken.value.code == "ANSIBLE_CONFIG" and broken.value.next_step

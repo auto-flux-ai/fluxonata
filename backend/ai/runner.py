@@ -1,7 +1,7 @@
 import jsonschema
 
+from core.schema_errors import explain_validation_error
 from runs.runners import RunOutcome
-from workflows.validation import explain_validation_error
 
 from . import service
 

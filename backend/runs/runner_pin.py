@@ -47,7 +47,8 @@ def resolve_for_start(workflow, parent_run=None) -> dict | None:
     return info_of(fresh.runner, force_children=bool(fresh.runner_force_children), inherited=False)
 
 
-def _allowed_in(runner: Runner, workspace) -> bool:
+def allowed_in(runner: Runner, workspace) -> bool:
+    """Le runner est-il ouvert à cet espace ? Dédié : l'espace en fait partie ; partagé : l'espace autorise les runners partagés. Point d'entrée unique de la règle (réglages du workflow, liste des choix, imposition à l'exécution)."""
     if runner.scope == Runner.Scope.DEDICATED:
         return runner.workspaces.filter(pk=workspace.pk).exists()
     return bool(getattr(workspace, "use_shared_runners", True))
@@ -60,7 +61,7 @@ def refusal(runner: Runner | None, name: str, workspace, action_version) -> PinR
             "RUNNER_UNAVAILABLE",
             f"Le runner « {name} » imposé à ce workflow n'existe plus : choisissez-en un autre dans les réglages du workflow.",
         )
-    if not _allowed_in(runner, workspace):
+    if not allowed_in(runner, workspace):
         return PinRefused(
             "RUNNER_UNAVAILABLE",
             f"Le runner « {runner.name} » imposé n'est pas ouvert à cet espace (runner dédié à d'autres espaces, ou runners partagés désactivés).",

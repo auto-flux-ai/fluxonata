@@ -122,6 +122,21 @@ posés avant la mesure** (sources citées) ; les autres sont des cibles **non me
 Règles de lecture : un objectif « mesuré » dit sur quelle pile ; **aucun** n'a été mesuré sur la pile de production ni sur un hôte dédié (AR0.3 reste à faire) ; un objectif
 n'est jamais modifié après sa mesure pour s'y conformer (une correction du banc est notée comme telle, voir `docs/TASKS.md` AR0.4).
 
+## 6 bis. Où modifier quoi (conception → exécution)
+
+| Je veux… | Je modifie | Je vérifie avec |
+|---|---|---|
+| une règle de **validation** d'un graphe (liens, entrées, étapes) | `backend/workflows/validation.py` ; validateurs d'étapes de service dans `validate_services.py`, de script dans `validate_script.py`, format d'un problème dans `issues.py` | `pytest tests/test_duplicate_edges.py tests/test_validation_findings.py` |
+| un paramètre ou le comportement de l'étape **Playbook Ansible** | `backend/runs/ansible_step.py` (préparation : version d'action cachée, paramètres validés, refus `ANSIBLE_CONFIG` / `INPUT_INVALID`) ; playbook et rôles : `backend/catalog/ansible_inline.py` | `pytest tests/test_ansible_step.py` ; `tests/test_step_queueing.py` pour la tentative et la mise en file |
+| ce qui se passe quand une étape Action, Script, Ansible ou IA **part en file** | `backend/runs/engine.py` : `_dispatch_*`, puis `_mark_attempt_running` (tentative + état) et `_enqueue_step` (mise en file) ; runner imposé : `runs/runner_pin.py` (`allowed_in` est la règle unique « runner ouvert à cet espace ») | `pytest tests/test_step_queueing.py tests/test_workflow_runner.py` |
+| **réessayer** une étape | `engine._poll_action` → `_dispatch_step` (reprise) ; premier démarrage : `_STARTERS` (deux moments distincts) | `pytest tests/test_engine.py` |
+| diagnostiquer une **tentative** (bail, résultat tardif, effet externe) | `backend/runs/services.py` (claim, bail, fencing) ; événements du run : `RunEvent` | `pytest tests/test_services.py tests/test_multi_orchestrator.py` ; pannes réelles : `scripts/resilience.sh` |
+| le **message d'une erreur de contrat** (entrées/sorties) | `backend/core/schema_errors.py` (utilisé par workflows, runs et ai ; ne dépend d'aucune application) | `pytest tests/test_schema_errors.py` |
+
+Frontières : `workflows` possède la définition et la publication du graphe ; `runs` possède la création et l'état des exécutions. Les deux restent dans un cycle de modules gelé (`tests/fixtures/import_graph_baseline.json`, contrôlé par `tests/test_architecture.py`) : toute règle partagée sans propriétaire va dans `core` (sans dépendance applicative) plutôt que dans un import local croisé.
+Formulaires : les règles de visibilité et de calcul existent côté navigateur (`frontend/src/forms/`) et côté serveur (`backend/triggers/formengine.py`) ; les mêmes cas (`backend/tests/fixtures/form_*_cases.json`) sont rejoués des deux côtés.
+Brouillon de l'éditeur : un seul propriétaire, `frontend/src/workflow/DraftContext.tsx` (historique annuler/rétablir, enregistrement automatique, conflit, récupération locale) ; les panneaux d'étape écrivent dans ce brouillon, ils n'en gardent pas de copie.
+
 ## 7. Limites de ce document
 - Les rôles cibles n'existent pas encore : les § 4 et 5 décrivent ce qu'il faudra obtenir, pas ce qui est.
 - L'inventaire C-1 à C-9 est issu de lectures ciblées (recherche des appels Docker, de la clé, du réseau sortant) ; un appel indirect non trouvé reste possible. Le test

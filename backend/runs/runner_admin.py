@@ -331,6 +331,6 @@ class WorkspaceRunnerChoicesView(APIView):
 
 
 def _allowed(r: Runner, ws) -> bool:
-    from .runner_pin import _allowed_in
+    from .runner_pin import allowed_in
 
-    return _allowed_in(r, ws)
+    return allowed_in(r, ws)

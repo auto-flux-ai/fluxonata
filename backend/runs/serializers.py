@@ -1,7 +1,7 @@
 import jsonschema
 from rest_framework import serializers
 
-from workflows.validation import explain_validation_error
+from core.schema_errors import explain_validation_error
 
 from .models import Attempt, Execution, ExecutionEvent
 

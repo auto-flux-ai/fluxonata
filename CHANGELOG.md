@@ -6,6 +6,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 **Mise a jour**
 
+- Securite : Django 6.1.2 -> 6.1.4 (corrige notamment une injection SQL dans les filtres range/in et une ecriture de fichier via RasterField)
+- Maintenabilite du moteur : preparation Ansible isolee, mise en file commune, frontieres runs/workflows clarifiees
+
+## Modifications
+
+**Mise a jour**
+
 - Typage : deux erreurs mypy corrigees (environnements actifs, message d'erreur du serveur cible)
 - Complexite : publication (closure) et rendu d'une operation d'integration (render) decoupes en petites fonctions, comportement inchange ; baseline reverrouillee (57 -> 56)
 - Planifications : choix des jours dans un fieldset (accessibilite) et describe() renomme describeSchedule (collision avec le describe des tests) ; linter frontend propre

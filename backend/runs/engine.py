@@ -33,14 +33,16 @@ from rest_framework import serializers
 
 from audit.models import record
 from catalog.models import ActionVersion
+from core.schema_errors import explain_validation_error
 from tenancy import governance
 from workflows import approval_sections, transforms
 from workflows.expressions import ExpressionError, coerce_inputs, evaluate, resolve
-from workflows.validation import explain_validation_error, topo_order
+from workflows.validation import topo_order
 
 from . import (
     agent,
     alerts,
+    ansible_step,
     ask,
     feed_node,
     http_node,
@@ -993,6 +995,27 @@ def _pinned_runner(run, action_version):
         ) from None
 
 
+def _mark_attempt_running(sr) -> None:
+    """Nouvelle tentative de l'étape, en cours : la transition commune des étapes Action, Script, Ansible et IA, juste avant la mise en file."""
+    sr.attempt += 1
+    sr.status = S.RUNNING
+    sr.save()
+
+
+def _enqueue_step(run, sr, action_version, inputs, **options) -> None:
+    """Mise en file de l'exécution d'une étape Action, Script, Ansible ou IA ; ``options`` (connexions, limites, runner imposé) est transmis tel quel à ``services.enqueue``."""
+    services.enqueue(
+        workspace=run.workspace,
+        environment=run.environment,
+        action_version=action_version,
+        user=run.requested_by,
+        inputs=inputs,
+        step_run=sr,
+        priority=run.priority,
+        **options,
+    )
+
+
 def _dispatch_action(run, node, sr, ctx):
     pin = run.definition["actions"][node["id"]]
     av = ActionVersion.objects.select_related("action").get(pk=pin["action_version_id"])
@@ -1004,20 +1027,8 @@ def _dispatch_action(run, node, sr, ctx):
             "INPUT_INVALID", f"Entrées invalides pour {av.action.name} — {explain_validation_error(exc)}"
         ) from None
     pinned = _pinned_runner(run, av)
-    sr.attempt += 1
-    sr.status = S.RUNNING
-    sr.save()
-    services.enqueue(
-        workspace=run.workspace,
-        environment=run.environment,
-        action_version=av,
-        user=run.requested_by,
-        inputs=inputs,
-        step_run=sr,
-        priority=run.priority,
-        connections=node.get("connections") or {},
-        pinned_runner=pinned,
-    )
+    _mark_attempt_running(sr)
+    _enqueue_step(run, sr, av, inputs, connections=node.get("connections") or {}, pinned_runner=pinned)
 
 
 def _dispatch_ai(run, node, sr, ctx):
@@ -1035,17 +1046,9 @@ def _dispatch_ai(run, node, sr, ctx):
     else:
         prompt = str(resolve(node["prompt"], ctx))
         schema, provider = node["output_schema"], node["provider"]
-    sr.attempt += 1
-    sr.status = S.RUNNING
-    sr.save()
-    services.enqueue(
-        workspace=run.workspace,
-        environment=run.environment,
-        action_version=get_ai_version(run.workspace),
-        user=run.requested_by,
-        inputs={"prompt": prompt, "output_schema": schema, "provider": provider},
-        step_run=sr,
-        priority=run.priority,
+    _mark_attempt_running(sr)
+    _enqueue_step(
+        run, sr, get_ai_version(run.workspace), {"prompt": prompt, "output_schema": schema, "provider": provider}
     )
 
 
@@ -1065,61 +1068,31 @@ def _dispatch_script(run, node, sr, ctx):
 
     version = get_script_version(run.workspace, node["language"])
     pinned = _pinned_runner(run, version)
-    sr.attempt += 1
-    sr.status = S.RUNNING
-    sr.save()
+    _mark_attempt_running(sr)
     limits = {"timeout_seconds": int(node.get("timeout_seconds", 60))}
-    services.enqueue(
-        workspace=run.workspace,
-        environment=run.environment,
-        action_version=version,
-        user=run.requested_by,
-        inputs=script_payload(node, ctx),
-        step_run=sr,
-        priority=run.priority,
-        limits=limits,
-        pinned_runner=pinned,
-    )
+    _enqueue_step(run, sr, version, script_payload(node, ctx), limits=limits, pinned_runner=pinned)
 
 
 def _dispatch_ansible(run, node, sr, ctx):
-    """« Playbook Ansible » : le playbook est dans l'étape. Ses champs deviennent une version d'action cachée (même contenu, même version), puis l'étape suit le chemin d'une action Ansible."""
-    from catalog import ansible_inline
-
+    """« Playbook Ansible » : la préparation (playbook, paramètres) est dans ``ansible_step`` ; le moteur garde le runner imposé, la tentative et la mise en file."""
     try:
-        av = ansible_inline.inline_version(run.workspace, run.requested_by, node)
-    except serializers.ValidationError as exc:
-        raise _StepError(
-            "ANSIBLE_CONFIG",
-            f"Playbook invalide : {str(exc.detail)[:250]}",
-            "Corrigez le playbook, ses rôles ou les étiquettes de runner de l'étape.",
-        ) from None
-    inputs = resolve(coerce_inputs(node.get("inputs", {}), av.input_schema), ctx)
-    inputs = {k: v for k, v in inputs.items() if v not in ("", None)}  # un paramètre laissé vide n'est pas transmis
-    try:
-        jsonschema.validate(inputs, av.input_schema)
-    except jsonschema.ValidationError as exc:
-        raise _StepError(
-            "INPUT_INVALID", f"Paramètres du playbook invalides — {explain_validation_error(exc)}"
-        ) from None
-    pinned = _pinned_runner(run, av)
-    sr.attempt += 1
-    sr.status = S.RUNNING
-    sr.save()
-    services.enqueue(
-        workspace=run.workspace,
-        environment=run.environment,
-        action_version=av,
-        user=run.requested_by,
-        inputs=inputs,
-        step_run=sr,
-        priority=run.priority,
+        prepared = ansible_step.prepare(run.workspace, run.requested_by, node, ctx)
+    except ansible_step.AnsibleStepRefused as exc:
+        raise _StepError(exc.code, exc.message, exc.next_step) from None
+    pinned = _pinned_runner(run, prepared.action_version)
+    _mark_attempt_running(sr)
+    _enqueue_step(
+        run,
+        sr,
+        prepared.action_version,
+        prepared.inputs,
         connections=node.get("connections") or {},
         pinned_runner=pinned,
     )
 
 
 def _dispatch_step(run, node, sr, ctx):
+    """Nouvelle tentative d'une étape en attente de reprise (``_poll_action``) ; le premier démarrage passe par ``_STARTERS``, deux moments distincts du cycle de vie."""
     {"ai": _dispatch_ai, "script": _dispatch_script, "ansible": _dispatch_ansible}.get(node["type"], _dispatch_action)(
         run, node, sr, ctx
     )

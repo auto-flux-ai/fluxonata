@@ -4,8 +4,8 @@ validates the output against the contract itself."""
 
 import jsonschema
 
+from core.schema_errors import explain_validation_error
 from vault.injection import all_forms, mask_json, mask_text
-from workflows.validation import explain_validation_error
 
 from . import services
 from .artifacts import discard_artifacts, extract_artifacts, store_artifacts

@@ -30,7 +30,7 @@ def _chosen_runner(ws, value):
     """Le runner imposé choisi dans les réglages : vide = aucun ; sinon il doit exister ET être ouvert à cet espace (dédié à cet espace, ou partagé et
     runners partagés autorisés) : on n'impose jamais un runner qu'une autre équipe réserve."""
     from runs.models import Runner
-    from runs.runner_pin import _allowed_in
+    from runs.runner_pin import allowed_in
 
     if value in (None, ""):
         return None
@@ -38,7 +38,7 @@ def _chosen_runner(ws, value):
         runner = Runner.objects.filter(pk=str(value)).first()
     except (ValueError, TypeError, DjangoValidationError):  # pas un identifiant de runner
         runner = None
-    if runner is None or not _allowed_in(runner, ws):
+    if runner is None or not allowed_in(runner, ws):
         raise serializers.ValidationError({"runner": "Runner introuvable ou non ouvert à cet espace."})
     return runner
 
