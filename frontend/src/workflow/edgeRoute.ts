@@ -393,3 +393,17 @@ export function labelPoint(chain: Pt[]): Pt {
   }
   return mids[best] ?? chain[0] ?? { x: 0, y: 0 };
 }
+
+/** Le lien d'une paire d'étapes déjà reliée par un tracé identique passe au-dessus (de 28 px par rang) pour que les deux restent visibles. */
+export const DETOUR_PX = 28;
+export function detour(base: Coords | undefined, source: Pt, target: Pt, ports: Ports, rank: number): Coords | undefined {
+  if (base && base.length === 3) {
+    const [a = 0, y = 0, b = 0] = base;
+    return [a, y - DETOUR_PX * rank, b];
+  }
+  if (!base && ports.sf === "r" && ports.tf === "l" && target.x > source.x + 30) {
+    const third = (target.x - source.x) / 3;
+    return [source.x + third, Math.min(source.y, target.y) - DETOUR_PX * rank, source.x + 2 * third];
+  }
+  return base;
+}

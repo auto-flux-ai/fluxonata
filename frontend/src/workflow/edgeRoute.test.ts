@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDrag, autoCoords, autoPorts, autoRoute, cleanRoute, clampCoords, coordsOf, dragValue, facePoint, GRID, JUNCTION, junctionCoords, junctionFaces, trunkPoint, viaRoute, labelPoint, MAX_COORDS, orthogonalRoute, PORT_GAP, roundedPath, routePoints, simplifyRoute, STUB, type Face, type Pt, type Rect } from "./edgeRoute";
+import { applyDrag, detour, autoCoords, autoPorts, autoRoute, cleanRoute, clampCoords, coordsOf, dragValue, facePoint, GRID, JUNCTION, junctionCoords, junctionFaces, trunkPoint, viaRoute, labelPoint, MAX_COORDS, orthogonalRoute, PORT_GAP, roundedPath, routePoints, simplifyRoute, STUB, type Face, type Pt, type Rect } from "./edgeRoute";
 
 const RL = { sf: "r", tf: "l" } as const;
 const S = { x: 100, y: 100 };
@@ -485,5 +485,21 @@ describe("dessin de la ligne", () => {
 
   it("pose le libellé au milieu du segment le plus long", () => {
     expect(labelPoint([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 100 }, { x: 30, y: 100 }])).toEqual({ x: 10, y: 50 });
+  });
+});
+
+describe("Lien en double entre deux mêmes étapes", () => {
+  const ports = { sf: "r", tf: "l" } as const;
+  it("un tracé en Z identique est décalé vers le haut, par rang", () => {
+    expect(detour([420, 16, 532], { x: 0, y: 0 }, { x: 300, y: 0 }, ports, 1)).toEqual([420, -12, 532]);
+    expect(detour([420, 16, 532], { x: 0, y: 0 }, { x: 300, y: 0 }, ports, 2)).toEqual([420, -40, 532]);
+  });
+  it("sans tracé réglé, une ligne droite droite→gauche reçoit un détour automatique", () => {
+    expect(detour(undefined, { x: 0, y: 50 }, { x: 300, y: 50 }, ports, 1)).toEqual([100, 22, 200]);
+  });
+  it("laisse intact ce qu'il ne sait pas décaler (autres faces, cible en arrière, tracé d'une seule coordonnée)", () => {
+    expect(detour(undefined, { x: 0, y: 0 }, { x: 300, y: 0 }, { sf: "b", tf: "l" }, 1)).toBeUndefined();
+    expect(detour(undefined, { x: 300, y: 0 }, { x: 0, y: 0 }, ports, 1)).toBeUndefined();
+    expect(detour([40], { x: 0, y: 0 }, { x: 300, y: 0 }, ports, 1)).toEqual([40]);
   });
 });

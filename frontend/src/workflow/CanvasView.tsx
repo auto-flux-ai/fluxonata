@@ -6,7 +6,7 @@ import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Action } from "../api";
 import { canLinkEnd, canLinkStart, endSteps, END_ID, placeNewNodes, START_ID, wouldCreateCycle } from "./graphOps";
-import { applyDrag, autoPorts, dragValue, facePoint, GRID, junctionCoords, junctionFaces, trunkPoint, viaRoute, labelPoint, orthogonalRoute, portOffset, roundedPath, simplifyRoute, type Coords, type Face, type Ports, type Pt, type Rect, type Segment, type Via } from "./edgeRoute";
+import { applyDrag, autoPorts, detour, dragValue, facePoint, GRID, junctionCoords, junctionFaces, trunkPoint, viaRoute, labelPoint, orthogonalRoute, portOffset, roundedPath, simplifyRoute, type Coords, type Face, type Ports, type Pt, type Rect, type Segment, type Via } from "./edgeRoute";
 import { px, scaleFactor } from "../scale";
 import { NOTE_MIN_H, NOTE_MIN_W, noteSide, noteStyle } from "./noteStyle";
 import { isJunctionId } from "./graphOps";
@@ -98,7 +98,7 @@ function JunctionNode({ data, selected }: NodeProps<Node<JunctionData>>) {
 }
 const nodeTypes = { junction: JunctionNode, step: StepNode, start: StartNode, end: EndNode, note: NoteNode };
 
-interface RoutedData extends Record<string, unknown> { route?: Coords; pinned?: Ports; boxes: Rect[]; snap?: boolean; hint?: Coords; via?: Via[]; viaR?: number; sharpOut?: boolean; sharpIn?: boolean; editable: boolean; name: string; onRoute: (route: Coords | null) => void }
+interface RoutedData extends Record<string, unknown> { route?: Coords; dup?: number; pinned?: Ports; boxes: Rect[]; snap?: boolean; hint?: Coords; via?: Via[]; viaR?: number; sharpOut?: boolean; sharpIn?: boolean; editable: boolean; name: string; onRoute: (route: Coords | null) => void }
 /** Après une action au clavier, le focus doit rester sur la poignée : le schéma se remonte quelques fois juste après un changement
  *  (re-mesure des étapes), ce qui recrée les poignées. On redonne donc le focus pendant un court instant, jusqu'à un clic ailleurs ou Tab. */
 let pendingFocus: { id: string; until: number } | null = null;
@@ -133,8 +133,9 @@ function RoutedEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, ta
   const [drag, setDrag] = useState<Drag | null>(null);
   const source = useMemo(() => ({ x: sourceX, y: sourceY }), [sourceX, sourceY]);
   const target = useMemo(() => ({ x: targetX, y: targetY }), [targetX, targetY]);
-  const saved = data?.route ?? data?.hint; // le tracé réglé par la personne, sinon le tronc commun des liens qui partagent un point de connexion, sinon l'automatique
   const ports: Ports = useMemo(() => ({ sf: FACE_OF[sourcePosition] ?? "r", tf: FACE_OF[targetPosition] ?? "l" }), [sourcePosition, targetPosition]);
+  const base = data?.route ?? data?.hint; // le tracé réglé par la personne, sinon le tronc commun des liens qui partagent un point de connexion, sinon l'automatique
+  const saved = data?.dup ? detour(base, source, target, ports, data.dup) : base;
   const boxes = data?.boxes ?? [];
   const coords = drag ? applyDrag(source, target, ports, saved, drag.segment, drag.value, boxes) : saved;
   const routed = orthogonalRoute(source, target, ports, coords, boxes);
@@ -428,12 +429,22 @@ function Inner({ graph, issues, selectedId, onSelect, focus, onOpen, readOnly, s
     const mark = { type: MarkerType.ArrowClosed };
     const rfEdges: Edge[] = [
       ...entries.map((n) => ({ id: `s->${n.id}`, source: START_ID, target: n.id, markerEnd: mark, type: "routed", selectable: !readOnly, deletable: !readOnly, reconnectable: false, selected: edgeId === `s->${n.id}`, data: { boxes: [], editable: false, name: n.name, onRoute: () => {} } as RoutedData })),
-      ...graph.edges.map((e) => ({
-        id: `${e.from}->${e.to}`, source: e.from, target: e.to, markerEnd: mark, type: "routed", reconnectable: !readOnly, selected: edgeId === `${e.from}->${e.to}`,
-        data: { route: e.ui?.route ?? (e.ui?.cx !== undefined ? [e.ui.cx] : undefined), pinned: e.ui?.sf && e.ui?.tf ? { sf: e.ui.sf, tf: e.ui.tf } : undefined, boxes: [], editable: !readOnly, name: graph.nodes.find((n) => n.id === e.to)?.name ?? e.to, onRoute: (route: Coords | null) => onRouteEdge?.(e.from, e.to, route) } as RoutedData,
-        label: e.label ? edgeText(e.label) : undefined, className: e.label === "error" ? "edge-error" : undefined,
-        style: e.label === "error" ? { strokeDasharray: "6 4" } : undefined,
-      })),
+      ...graph.edges.map((e, i) => {
+        // deux liens entre les mêmes étapes (par exemple le lien normal et « En cas d'erreur » vers la même jonction) : chacun garde son identifiant,
+        // et le suivant qui aurait exactement le même tracé que l'un des précédents est écarté pour ne rien cacher
+        const route = e.ui?.route ?? (e.ui?.cx !== undefined ? [e.ui.cx] : undefined);
+        const same = graph.edges.slice(0, i).filter((o) => o.from === e.from && o.to === e.to);
+        const rank = same.length;
+        const key = JSON.stringify(route ?? null);
+        const dup = same.some((o) => JSON.stringify(o.ui?.route ?? (o.ui?.cx !== undefined ? [o.ui.cx] : undefined) ?? null) === key) ? rank : 0;
+        const id = rank ? `${e.from}->${e.to}#${rank}` : `${e.from}->${e.to}`;
+        return {
+          id, source: e.from, target: e.to, markerEnd: mark, type: "routed", reconnectable: !readOnly, selected: edgeId === id,
+          data: { route, dup, pinned: e.ui?.sf && e.ui?.tf ? { sf: e.ui.sf, tf: e.ui.tf } : undefined, boxes: [], editable: !readOnly, name: graph.nodes.find((n) => n.id === e.to)?.name ?? e.to, onRoute: (r: Coords | null) => onRouteEdge?.(e.from, e.to, r) } as RoutedData,
+          label: e.label ? edgeText(e.label) : undefined, className: e.label === "error" ? "edge-error" : undefined,
+          style: e.label === "error" ? { strokeDasharray: "6 4" } : undefined,
+        };
+      }),
       ...sinks.map((n) => ({ id: `${n.id}->e`, source: n.id, target: END_ID, markerEnd: mark, type: "routed", selectable: !readOnly, deletable: !readOnly, reconnectable: false, selected: edgeId === `${n.id}->e`, data: { boxes: [], editable: false, name: "Fin", onRoute: () => {} } as RoutedData })),
     ];
     return { nodes: rfNodes, edges: rfEdges };

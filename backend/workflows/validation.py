@@ -511,6 +511,26 @@ def _usable_edges(edges: list, by_id: dict, issues: list) -> list:
     return clean
 
 
+def _duplicate_edge_issues(edges: list, by_id: dict) -> list[dict]:
+    """Two edges between the same pair of steps: the editor refuses them (one link per pair) and they would be drawn one over the other."""
+    seen: set = set()
+    out = []
+    for e in edges:
+        pair = (e["from"], e["to"])
+        if pair in seen:
+            a, b = (by_id[x].get("name") or x for x in pair)
+            out.append(
+                issue(
+                    e["from"],
+                    "duplicate_edge",
+                    f"Deux connexions relient « {a} » à « {b} ». "
+                    "Gardez-en une seule, ou passez par deux points de jonction distincts (chemin normal et « En cas d'erreur »).",
+                )
+            )
+        seen.add(pair)
+    return out
+
+
 def _entry_issues(nodes: list, incoming: dict, issues: list) -> None:
     if nodes and not any(not incoming[n["id"]] for n in nodes):
         issues.append(issue(None, "no_entry", "Aucune étape de départ."))
@@ -908,6 +928,7 @@ def _validate_graph_core(graph: dict, workspace, current_workflow_slug: str | No
     for e in clean_edges:
         incoming[e["to"]].append(e)
         outgoing[e["from"]].append(e)
+    issues += _duplicate_edge_issues(clean_edges, by_id)
     _entry_issues(nodes, incoming, issues)
     scan = _Scan(
         workspace,

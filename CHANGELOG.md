@@ -6,6 +6,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 **Mise à jour**
 
+- Workflows : deux connexions entre les memes etapes refusees par le validateur, et liens superposes visibles dans le schema
+
+## Modifications
+
+**Mise à jour**
+
 - Editeur : une etape qui n'a que le lien « En cas d'erreur » montre sa sortie normale vers Fin
 
 ## Modifications
