@@ -19,14 +19,14 @@ const row: FormDefinition = {
 };
 const meta = { name: "Interfaces", description: "", icon: "layers", folder: "", tags: [] };
 
-function setup(cfg: Omit<ControlSpec, "parts">, edit = true) {
+function setup(cfg: Omit<ControlSpec, "parts">, edit = true, definition: FormDefinition = row) {
   const onCfg = vi.fn();
   render(
     <ControlDesigner
       slug="interfaces"
       meta={meta}
       cfg={cfg}
-      row={row}
+      row={definition}
       edit={edit}
       problems={[]}
       onMeta={() => undefined}
@@ -106,5 +106,33 @@ describe("onglet « Emplacements » d'un contrôle (tous les types, y compris le
     fireEvent.click(screen.getByRole("button", { name: /Emplacements/ }));
     expect(screen.queryByLabelText(/Nouvel emplacement/)).toBeNull();
     expect((document.getElementById("cs-slot-reseau") as HTMLInputElement as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("choisit ce que donne un emplacement (liste ou valeur) sans perdre son libellé", () => {
+    const onCfg = setup({ version: 1, mode: "repeat", slots: { reseau: { label: "Réseau" } } });
+    fireEvent.click(screen.getByRole("button", { name: /Emplacements/ }));
+    fireEvent.change(document.getElementById("cs-kind-reseau") as HTMLSelectElement, { target: { value: "value" } });
+    expect(onCfg).toHaveBeenLastCalledWith({ version: 1, mode: "repeat", slots: { reseau: { label: "Réseau", kind: "value" } } });
+    fireEvent.change(document.getElementById("cs-slot-reseau") as HTMLInputElement, { target: { value: "Réseau 2" } });
+    expect(onCfg).toHaveBeenLastCalledWith({ version: 1, mode: "repeat", slots: { reseau: { label: "Réseau 2" } } });
+  });
+
+  it("déclare un nouvel emplacement qui donne une valeur", () => {
+    const onCfg = setup({ version: 1, mode: "repeat" });
+    fireEvent.click(screen.getByRole("button", { name: /Emplacements/ }));
+    fireEvent.change(screen.getByLabelText(/Nouvel emplacement/), { target: { value: "client_id" } });
+    fireEvent.change(document.getElementById("cs-slot-newkind") as HTMLSelectElement, { target: { value: "value" } });
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter/ }));
+    expect(onCfg).toHaveBeenLastCalledWith({ version: 1, mode: "repeat", slots: { client_id: { kind: "value" } } });
+  });
+
+  it("compte aussi un champ qui prend sa valeur d'un emplacement parmi ses utilisateurs", () => {
+    const withValue: FormDefinition = {
+      version: 1,
+      sections: [{ id: "row", title: "Ligne", fields: [{ key: "ident", label: "Identifiant", type: "text", value_from: "cid" }] }],
+    };
+    setup({ version: 1, mode: "repeat", slots: { cid: { kind: "value" } } }, true, withValue);
+    fireEvent.click(screen.getByRole("button", { name: /Emplacements/ }));
+    expect(screen.getByText("Utilisé par : Identifiant")).toBeTruthy();
   });
 });

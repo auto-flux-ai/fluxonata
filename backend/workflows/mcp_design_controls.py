@@ -77,8 +77,17 @@ def _row(c) -> dict:
         "mode": spec.get("mode"),
         "parts": len(spec.get("parts", [])),
         **(
-            {"slots": sorted(spec["slots"])} if spec.get("slots") else {}
-        ),  # emplacements de source : le formulaire doit relier chacun (`sources`)
+            {
+                "slots": sorted(spec["slots"]),
+                **(
+                    {"value_slots": sorted(n for n, v in spec["slots"].items() if v.get("kind") == "value")}
+                    if any(v.get("kind") == "value" for v in spec["slots"].values())
+                    else {}
+                ),
+            }
+            if spec.get("slots")
+            else {}
+        ),  # emplacements : le formulaire doit relier chacun (`sources`) ; `value_slots` : ceux qui donnent UNE valeur
         "published_version": latest.version if latest else None,
         "status": "publié" if latest else "brouillon (non publié : une personne doit le publier)",
     }
@@ -315,8 +324,9 @@ def _below(section: dict) -> dict:
 
 
 def _need_sources(spec: dict, extra: dict) -> None:
-    """A control with slots is useless until the form plugs a reading of a service into each one: say exactly what to send."""
-    slots = sorted((spec or {}).get("slots") or {})
+    """A control with slots is useless until the form plugs something into each one: say exactly what to send."""
+    declared = (spec or {}).get("slots") or {}
+    slots = sorted(declared)
     given = extra.get("sources")
     plugged: dict = given if isinstance(given, dict) else {}
     missing = [n for n in slots if n not in plugged]
@@ -324,14 +334,20 @@ def _need_sources(spec: dict, extra: dict) -> None:
         raise serializers.ValidationError(
             {
                 "field": f"Ce contrôle déclare des emplacements ({', '.join(slots)}) : passez `field: {{sources: {{"
-                + ", ".join(
-                    f'"{n}": {{connection, path, items_path?, value_path?, label_path?, params?}}' for n in missing
-                )
-                + "}}}` — une lecture par emplacement, chacune avec SA connexion (liste manquante : "
+                + ", ".join(f'"{n}": {_shape(declared[n])}' for n in missing)
+                + "}}}` — un élément par emplacement (liste manquante : "
                 + ", ".join(missing)
-                + "). Un emplacement dont la lecture contient `q` doit être branché sur des sous-champs « combobox ». Voir `examples.form_control_slots`."
+                + "). Une liste lit un service avec SA connexion ; un emplacement « value » prend la valeur d'un champ du formulaire ou le résultat unique d'un service. "
+                "Un emplacement dont la lecture contient `q` doit être branché sur des sous-champs « combobox ». Voir `examples.form_control_slots` et `examples.form_control_value_slot`."
             }
         )
+
+
+def _shape(slot: dict) -> str:
+    reading = "{connection, path, items_path?, value_path?, label_path?, params?}"
+    if slot.get("kind") == "value":
+        return f"{{field: <clé d'un champ du formulaire>, locked?}} ou {reading[:-1]}, locked?}}"
+    return reading
 
 
 def add_control_to_form(request, ws, args):
@@ -449,7 +465,7 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
                 "Créer un contrôle personnalisé (brouillon)",
                 "Format exact : lisez d'abord get_authoring_guide (topic=controles). Crée le BROUILLON d'un contrôle de n'importe quel type "
                 "(`spec.mode` : group, repeat, items, choice). Non publié : une personne le publie. Listes alimentées par un service dans des sous-champs : "
-                "`spec.slots` + `options_from` (et `slot_map` pour un contrôle imbriqué qui a des emplacements) : recette dans le guide.",
+                "`spec.slots` (`kind`: list|value) + `options_from` pour une liste, `value_from` pour une valeur (et `slot_map` pour un contrôle imbriqué qui a des emplacements) : recette dans le guide.",
                 {
                     "slug": SLUG,
                     "name": txt,
@@ -478,7 +494,7 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
                 "validate_control",
                 "Vérifier un contrôle",
                 "Sans rien écrire : problèmes d'une description de contrôle (`spec`), comme brouillon et pour la publication (y compris ses emplacements : "
-                "`slots`, `options_from`, et `slot_map` des contrôles imbriqués).",
+                "`slots`, `options_from`, `value_from`, et `slot_map` des contrôles imbriqués).",
                 {"spec": obj},
                 ["spec"],
             )
@@ -503,7 +519,7 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
                 "Ajouter un contrôle à un formulaire",
                 "Ajoute un contrôle de la bibliothèque (list_controls) à la fin d'une section du BROUILLON d'un formulaire (révision exigée). Publié : copie de sa dernière "
                 "version ; non publié : copie du brouillon (version 0.0.0, avec un avertissement). `field` : réglages du champ (label, required, layout, rules, source, sources, prefill…). Un contrôle à emplacements (list_controls : `slots`) "
-                "exige `field.sources` : UNE lecture par emplacement du contrôle de premier niveau (ceux des contrôles imbriqués passent par eux).",
+                "exige `field.sources` : UN élément par emplacement du contrôle de premier niveau (ceux des contrôles imbriqués passent par eux) : une lecture de service, ou pour un emplacement « value » `{field: <clé d'un autre champ du formulaire>, locked?}`.",
                 {"form": SLUG, "revision": rev, "control": SLUG, "key": txt, "section": txt, "field": obj},
                 ["form", "revision", "control"],
             ),

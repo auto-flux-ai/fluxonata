@@ -131,7 +131,7 @@ def iter_sources(definition: dict):
                 yield f["key"], f[name]
         if isinstance(f.get("sources"), dict):  # the readings plugged into the slots of a control: one connection each
             for cfg in f["sources"].values():
-                if isinstance(cfg, dict):
+                if isinstance(cfg, dict) and "field" not in cfg:  # « field » : the value of another field, no service
                     yield f["key"], cfg
 
 
@@ -209,6 +209,11 @@ def _check_cross_references(sections) -> dict[str, str]:
             problems.update(formrules.check_rules(field.get("rules"), f"{where}.rules", field, every))
             if "compute" in field and (message := formcalc.check(field["compute"], others)):
                 problems[f"{where}.compute"] = message
+            for slot, other in formcontrols.bound_fields(field).items():
+                if other not in others or others[other].get("type") not in formcontrols.BOUND_TYPES:
+                    problems[f"{where}.sources.{slot}.field"] = (
+                        f"« {other} » n'est pas un champ de ce formulaire dont la valeur peut être reprise (texte, nombre, date, liste…)."
+                    )
     return problems
 
 
@@ -943,6 +948,21 @@ def _offered_problem(field: dict, value, offered: dict[str, set[str]] | None) ->
     return "Choix non proposé : rechargez la liste." if any(formrules.text_of(p) not in allowed for p in picked) else ""
 
 
+def _value_problem(field: dict, state: dict, value, kept: dict, offered: dict[str, set[str]] | None) -> str:
+    """Why a non-empty value of a shown field is not acceptable ("" when it is): its kind, what a form field locked it on, what the
+    services really offered (public form), the options a rule allows."""
+    problem = _field_problem(field, value)
+    if not problem and field["type"] == "custom":
+        problem = formcontrols.linked_problem(field, value, kept)
+    if not problem:
+        problem = _offered_problem(field, value, offered)
+    if not problem and state["options"] is not None:
+        picked = value if isinstance(value, list) else [value]
+        if any(formrules.text_of(p) not in state["options"] for p in picked):
+            problem = "Choix non proposé."
+    return problem
+
+
 def validate_submission(
     definition: dict, values: dict, offered: dict[str, set[str]] | None = None
 ) -> tuple[dict, dict[str, str]]:
@@ -959,14 +979,7 @@ def validate_submission(
             if state["required"]:
                 errors[key] = "Ce champ est obligatoire."
             continue
-        problem = _field_problem(field, value)
-        if not problem:
-            problem = _offered_problem(field, value, offered)
-        if not problem and state["options"] is not None:
-            picked = value if isinstance(value, list) else [value]
-            if any(formrules.text_of(p) not in state["options"] for p in picked):
-                problem = "Choix non proposé."
-        if problem:
+        if problem := _value_problem(field, state, value, kept, offered):
             errors[key] = problem
     if definition.get(
         "submit"

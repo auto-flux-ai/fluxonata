@@ -725,6 +725,22 @@ CONTROL_EXAMPLES = {
             },
         ],
     },
+    # un emplacement qui donne UNE VALEUR (`kind: "value"`) : un champ texte la reçoit (`value_from`) d'un champ du formulaire ou d'un appel à un service
+    "value_slot": {
+        "version": 1,
+        "mode": "group",
+        "slots": {"client_id": {"label": "Identifiant du client", "kind": "value"}},
+        "parts": [
+            {"key": "nom", "label": "Nom", "type": "text", "layout": {"row": 1, "col": 1, "span": 6}},
+            {
+                "key": "ident",
+                "label": "Identifiant",
+                "type": "text",
+                "value_from": "client_id",
+                "layout": {"row": 1, "col": 7, "span": 6},
+            },
+        ],
+    },
     "slots": {
         "version": 1,
         "mode": "repeat",
@@ -805,6 +821,45 @@ _nested_field["control"] = {
     "name": "Machines",
     "icon": "custom",
     "spec": CONTROL_EXAMPLES["nested_slots"],
+}
+# Un emplacement qui donne une valeur, relié à un AUTRE CHAMP du formulaire (`{field}`), verrouillé : le serveur refuse une autre valeur.
+FORM_VALUE_SLOT_EXAMPLE = {
+    "version": 1,
+    "sections": [
+        {
+            "id": "s1",
+            "title": "Client",
+            "fields": [
+                {"key": "client", "type": "text", "label": "Nom du client", "required": True},
+                {
+                    "key": "fiche",
+                    "type": "custom",
+                    "label": "Fiche client",
+                    "control": {
+                        "ref": "fiche-client",
+                        "version": "1.0.0",
+                        "name": "Fiche client",
+                        "icon": "custom",
+                        "spec": CONTROL_EXAMPLES["value_slot"],
+                    },
+                    "sources": {"client_id": {"field": "client", "locked": True}},
+                },
+            ],
+        }
+    ],
+}
+# Idem, mais la valeur est le résultat UNIQUE d'un appel à un service dont le chemin lit le champ « client » (`params`).
+FORM_VALUE_SLOT_CALL_EXAMPLE = copy.deepcopy(FORM_VALUE_SLOT_EXAMPLE)
+FORM_VALUE_SLOT_CALL_EXAMPLE["sections"][0]["fields"][1]["sources"] = {  # type: ignore[index]
+    "client_id": {
+        "connection": "crm",
+        "path": "/api/clients?name={client}",
+        "params": ["client"],
+        "items_path": "results",
+        "value_path": "id",
+        "label_path": "name",
+        "locked": True,
+    }
 }
 _RAW_CSS = '.fb-field { margin-bottom: 8px; }\n[data-key="total"] { font-weight: 700; }'
 FORM_FULL_EXAMPLE = {
@@ -1021,7 +1076,13 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "graphiques": ("form_chart", "guided"),
     "tableaux_de_bord": ("dashboard",),
     "form": ("form", "form_full", "form_rules", "form_source"),
-    "controles": ("controls", "form_control_slots", "form_control_nested_slots"),
+    "controles": (
+        "controls",
+        "form_control_slots",
+        "form_control_nested_slots",
+        "form_control_value_slot",
+        "form_control_value_slot_call",
+    ),
     "action": ("action",),
     "ansible": ("ansible_action", "other_nodes"),
     "skill": ("skill",),
@@ -1359,8 +1420,14 @@ def guide(topic: str, workspace=None) -> dict:
             "LISTES ALIMENTÉES PAR UN SERVICE — QUEL MÉCANISME ? 1) options fixes → `options` (ou `items` du contrôle) ; 2) TOUTES les options d'un contrôle `items`/`choice` viennent d'un service → `dynamic: true` dans le contrôle + `source` sur le champ du formulaire ; "
             "3) une liste DANS UN SOUS-CHAMP (ligne répétée, groupe, détails d'une option), éventuellement de plusieurs services différents (vCenter, NetBox…) → EMPLACEMENTS (recette ci-dessous), y compris dans un contrôle imbriqué (`slot_map`) ; 4) plus de 200 éléments ou besoin de chercher → emplacement avec `q` et sous-champ `combobox`. "
             "EMPLACEMENTS — RECETTE EN 4 ÉTAPES (exemple complet et validé : `examples.controls.slots` puis `examples.form_control_slots`). "
-            "ÉTAPE 1, dans le contrôle (create_control) : `slots` {nom: {label?}} — nom en minuscules, chiffres et _, 10 au plus ; AUCUNE connexion ni chemin dans le contrôle (il sert à plusieurs formulaires). "
+            'ÉTAPE 1, dans le contrôle (create_control) : `slots` {nom: {label?, kind?: "list"|"value"}} — nom en minuscules, chiffres et _, 10 au plus ; `kind` « list » (défaut) = une liste de choix, « value » = UNE valeur (voir « EMPLACEMENT QUI DONNE UNE VALEUR ») ; AUCUNE connexion ni chemin dans le contrôle (il sert à plusieurs formulaires). '
             "ÉTAPE 2, dans le contrôle : chaque sous-champ concerné prend `options_from: <nom>` SANS `options` ; type `select` ou `radio` (liste chargée une fois), ou `combobox` (« liste avec recherche », seulement avec `options_from`). Un `combobox` sans `options_from` est refusé. "
+            "EMPLACEMENT QUI DONNE UNE VALEUR (exemples validés : `examples.controls.value_slot`, puis `examples.form_control_value_slot` = valeur d'un AUTRE CHAMP du formulaire, ou `examples.form_control_value_slot_call` = résultat d'un APPEL à un service) : "
+            "pour remplir un champ texte, nombre, e-mail, date ou texte long d'un contrôle avec une valeur (un identifiant retrouvé à partir d'un nom, par exemple). "
+            '1) dans le contrôle : `slots: {client_id: {label, kind: "value"}}` ; 2) le sous-champ prend `value_from: "client_id"` (types text, textarea, number, email, date ; jamais avec `options_from` ni `compute`) ; '
+            "3) dans le formulaire, `field.sources.client_id` est SOIT `{field: \"<clé d'un champ du formulaire>\", locked?: true}` (valeur de ce champ : texte, nombre, date, liste… ; pas lui-même ; il doit exister), SOIT une lecture d'un service (mêmes clés qu'une liste, `value_path`, `params` = champs du formulaire dont le chemin a besoin) ; l'appel doit renvoyer UN SEUL résultat : "
+            "s'il y en a plusieurs ou aucun, rien n'est rempli. `locked: true` (vrai ou faux, emplacements « value » seulement) : le sous-champ est en lecture seule ET le serveur refuse toute autre valeur (celle du champ source, ou une valeur que le service a réellement renvoyée) ; sans `locked`, la valeur n'est qu'une proposition modifiable. "
+            "Un emplacement « value » ne se branche JAMAIS sur `options_from`, et un emplacement « list » ne prend ni `{field}` ni `locked`. Un contrôle imbriqué relie un emplacement « value » à un emplacement « value » de son parent (`slot_map`), jamais à une liste. La valeur d'un champ (`{field}`) n'est pas un appel : rien n'est demandé au service. "
             "CONTRÔLE IMBRIQUÉ QUI A DES EMPLACEMENTS (exemples validés : `examples.controls.nested_slots` puis `examples.form_control_nested_slots`) : le contrôle PARENT déclare SES `slots`, et le sous-champ `custom` qui contient l'autre contrôle ajoute `slot_map` {emplacement du contrôle imbriqué: emplacement du PARENT} — "
             "TOUS les emplacements de l'imbriqué doivent y figurer, chacun relié à un emplacement DÉCLARÉ par le parent (plusieurs peuvent viser le même). L'imbriqué n'appelle rien et n'a aucune source : le formulaire ne relie QUE les emplacements du contrôle de premier niveau (`sources` du champ du formulaire), la lecture d'un emplacement alimente alors tous les sous-champs qui y sont reliés, à tous les niveaux (3 au plus). "
             'Recette : 1) get_control du contrôle à imbriquer (ses `slots` et leurs libellés) ; 2) dans le parent, déclarez un emplacement par emplacement de l\'imbriqué (mêmes noms si possible) ; 3) ajoutez le sous-champ {key, type:"custom", control:{ref, version, name, icon, spec recopié}, slot_map:{...}} ; 4) validate_control ; 5) puis les étapes 3 et 4 ci-dessous pour le parent. '
@@ -1369,7 +1436,7 @@ def guide(topic: str, workspace=None) -> dict:
             "ÉTAPE 4 : validate_form {definition, workflow?} jusqu'à zéro problème, puis dites à la personne quelles connexions elle doit avoir (type « Service HTTP »). "
             'RECHERCHE À LA FRAPPE : mettez `{q}` dans le chemin ET "q" dans `params` (ex. path "/api/networks?q={q}", params ["q"]) : le sous-champ relié DOIT alors être un `combobox`, et le serveur est interrogé 300 ms après la dernière frappe. Sans `q`, la lecture se fait une fois pour toutes les lignes (un `combobox` filtre alors localement les 200 premières options). '
             "AUTRES PARAMÈTRES : `{champ}` désigne un champ de PREMIER NIVEAU du formulaire (ex. `{site}`), jamais une valeur d'une autre ligne ; tant qu'il est vide, rien n'est appelé. "
-            "REFUSÉ PAR LE SERVEUR (message précis, rien n'est écrit) : emplacement déclaré mais non relié dans `sources` (« Emplacement non relié ») ; source dont le nom n'est pas un emplacement ; `options_from` vers un emplacement non déclaré ; `options_from` avec `options` ; `options_from` sur un autre type que select/radio/combobox ; `q` dans une lecture dont un sous-champ relié n'est pas un `combobox` ; `sources` sans `slots` ; `source`/`prefill`/`sources` dans un sous-champ ; un contrôle imbriqué qui a des emplacements sans `slot_map`, avec un `slot_map` incomplet, avec un emplacement inconnu de l'imbriqué ou une cible que le parent ne déclare pas, ou `slot_map` sur un champ de formulaire ou sur un imbriqué sans emplacement ; plus de 10 emplacements. "
+            "REFUSÉ PAR LE SERVEUR (message précis, rien n'est écrit) : emplacement déclaré mais non relié dans `sources` (« Emplacement non relié ») ; source dont le nom n'est pas un emplacement ; `options_from` vers un emplacement non déclaré ; `options_from` avec `options` ; `options_from` sur un autre type que select/radio/combobox ou vers un emplacement « value » ; `value_from` sur un autre type que text/textarea/number/email/date, avec `compute` ou `options_from`, ou vers un emplacement « list » ; `{field}` ou `locked` sur un emplacement « list » ; `{field}` vers un champ absent, non scalaire (case à cocher, contrôle…) ou le champ lui-même ; `slot_map` entre deux emplacements de natures différentes ; `q` dans une lecture dont un sous-champ relié n'est pas un `combobox` ; `sources` sans `slots` ; `source`/`prefill`/`sources` dans un sous-champ ; un contrôle imbriqué qui a des emplacements sans `slot_map`, avec un `slot_map` incomplet, avec un emplacement inconnu de l'imbriqué ou une cible que le parent ne déclare pas, ou `slot_map` sur un champ de formulaire ou sur un imbriqué sans emplacement ; plus de 10 emplacements. "
             "Sur un formulaire public, une valeur que l'emplacement n'a pas réellement proposé (une des recherches de l'heure) est refusée : « Choix non proposé, rechargez la liste ». Une liste lue par un service est montrée à toute personne qui remplit le formulaire : pas de données confidentielles sur un formulaire public. Maximum 200 options par lecture, coupées sans erreur. "
             "MÉTHODE : list_controls → get_control si l'un convient → sinon create_control → validate_control jusqu'à zéro problème → add_control_to_form (réglages du champ dans `field` : label, required, layout, rules, source, prefill…) → validate_form {definition, workflow?}. "
             "Dites dans votre réponse quels contrôles vous avez créés, lesquels restent à PUBLIER par une personne et pourquoi vous n'avez pas réutilisé un contrôle existant."
@@ -1415,6 +1482,8 @@ def guide(topic: str, workspace=None) -> dict:
         "controls": CONTROL_EXAMPLES,
         "form_control_slots": FORM_SLOTS_EXAMPLE,
         "form_control_nested_slots": FORM_NESTED_SLOTS_EXAMPLE,
+        "form_control_value_slot": FORM_VALUE_SLOT_EXAMPLE,
+        "form_control_value_slot_call": FORM_VALUE_SLOT_CALL_EXAMPLE,
         "form_rules": FORM_RULES_EXAMPLE,
         "form_chart": FORM_CHART_EXAMPLE,
         "action": ACTION_EXAMPLE,

@@ -569,3 +569,55 @@ def test_a_badly_plugged_nested_control_is_refused_with_a_message_pointing_at_sl
         res = call(c, "validate_control", {"spec": spec})
         assert res[1], res  # des problèmes sont rendus
         assert "slot_map" in str(res[1]) or "emplacement" in str(res[1])
+
+
+def test_the_guide_teaches_value_slots_with_validated_examples_for_the_control_and_the_form():
+    from workflows.mcp_design_guide import FORM_VALUE_SLOT_CALL_EXAMPLE, FORM_VALUE_SLOT_EXAMPLE
+
+    guided = guide("controles")
+    for needle in ("EMPLACEMENT QUI DONNE UNE VALEUR", "value_from", "locked", 'kind: "value"', "UN SEUL résultat"):
+        assert needle in guided["guide"], needle
+    assert "value_slot" in guided["examples"]["controls"]
+    assert {"form_control_value_slot", "form_control_value_slot_call"} <= set(guided["examples"])
+    assert formcontrols.check_spec(CONTROL_EXAMPLES["value_slot"]) == {}
+    assert formengine.check_definition(FORM_VALUE_SLOT_EXAMPLE) == {}
+    assert formengine.check_definition(FORM_VALUE_SLOT_CALL_EXAMPLE) == {}
+
+
+def test_an_assistant_can_create_a_control_with_a_value_slot_and_link_it_to_another_field_of_the_form(ws, c):
+    make(c, "fiche-client", CONTROL_EXAMPLES["value_slot"])
+    listed = {x["slug"]: x for x in call(c, "list_controls")[1]["results"]}
+    assert listed["fiche-client"]["slots"] == ["client_id"] and listed["fiche-client"]["value_slots"] == ["client_id"]
+    form = new_form(
+        c,
+        definition={
+            "version": 1,
+            "sections": [{"id": "s", "title": "S", "fields": [{"key": "client", "type": "text", "label": "Client"}]}],
+        },
+    )
+    refused = call(c, "add_control_to_form", {"form": "cmd", "revision": form["revision"], "control": "fiche-client"})
+    assert refused[0]["isError"] and "locked?" in str(refused[0])  # le message dit quoi envoyer pour une valeur
+    ok = call(
+        c,
+        "add_control_to_form",
+        {
+            "form": "cmd",
+            "revision": form["revision"],
+            "control": "fiche-client",
+            "field": {"sources": {"client_id": {"field": "client", "locked": True}}},
+        },
+    )
+    assert not ok[0]["isError"], ok
+    # un champ absent du formulaire est refusé, rien n'est écrit
+    form2 = ok[1]
+    bad = call(
+        c,
+        "add_control_to_form",
+        {
+            "form": "cmd",
+            "revision": form2["revision"],
+            "control": "fiche-client",
+            "field": {"key": "autre", "sources": {"client_id": {"field": "absent"}}},
+        },
+    )
+    assert bad[0]["isError"]

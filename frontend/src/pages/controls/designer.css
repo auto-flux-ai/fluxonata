@@ -131,7 +131,7 @@
 .cd-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .cd-steps strong { color: var(--text, inherit); }
 .cd-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.cd-slot { display: grid; grid-template-columns: minmax(96px, 170px) minmax(0, 1fr) auto; gap: 6px 14px; align-items: end; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, #fff); }
+.cd-slot { display: grid; grid-template-columns: minmax(96px, 170px) minmax(0, 1fr) minmax(130px, 190px) auto; gap: 6px 14px; align-items: end; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, #fff); }
 .cd-slot:focus-within { border-color: var(--accent); }
 .cd-slot-name { align-self: center; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; font-size: var(--fs-sm); }
 .cd-slot .field { margin: 0; }
@@ -141,4 +141,6 @@
 .cd-slot-empty strong { color: var(--text, inherit); }
 .cd-slot-add { display: flex; align-items: flex-end; gap: 10px; padding-top: 6px; }
 .cd-slot-add .field { flex: 1; margin: 0; }
+.cd-slot-add .field:nth-of-type(2) { flex: 0 0 150px; }
+@media (max-width: 760px) { .cd-slot { grid-template-columns: 1fr 1fr auto; } }
 @media (max-width: 560px) { .cd-slot { grid-template-columns: 1fr auto; } .cd-slot-name { grid-column: 1 / -1; } .cd-slot-use { grid-column: 1 / -1; } }

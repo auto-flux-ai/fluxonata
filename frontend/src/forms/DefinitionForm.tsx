@@ -240,7 +240,7 @@ function FieldInput({ field: base, state, value, values, error, disabled: locked
   }, [dependent, loading, loadError, loaded.options]);
   const options = state?.options ? loaded.options.filter((o) => (state.options as string[]).includes(o.value)) : loaded.options;
   const describedBy = [field.help ? `${id}-help` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
-  const filled = state?.fill != null || Boolean(base.compute);  // filled by a rule: shown, not editable (the server keeps the rule's value)
+  const filled = state?.fill != null || Boolean(base.compute) || Boolean(base.locked);  // filled by a rule: shown, not editable (the server keeps the rule's value)
   const common = { id, disabled: disabled || filled, readOnly: filled || undefined, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined, "aria-required": field.required || undefined };
   const text = typeof value === "string" ? value : "";
   const label = <>{field.label}{field.required && <span aria-hidden="true" className="fb-req"> *</span>}</>;

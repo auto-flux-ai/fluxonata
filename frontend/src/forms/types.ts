@@ -23,7 +23,13 @@ export interface FormStyle {
 }
 
 export interface FieldOption { value: string; label?: string }
-export interface DataSource { connection: string; path: string; items_path?: string; label_path?: string; value_path?: string; group_path?: string; disabled_path?: string; connection_from?: string; connections?: Record<string, string>; items_as?: "list" | "entries"; where?: string; label_expr?: string; sort?: "label" | "label_desc"; params?: string[] }
+export interface DataSource { connection: string; path: string; items_path?: string; label_path?: string; value_path?: string; group_path?: string; disabled_path?: string; connection_from?: string; connections?: Record<string, string>; items_as?: "list" | "entries"; where?: string; label_expr?: string; sort?: "label" | "label_desc"; params?: string[]; locked?: boolean }
+/** What a slot that offers a value may read instead of a service: the value of another field of the form (`locked`: not editable) */
+export interface FieldLink { field: string; locked?: boolean }
+export type SlotSource = DataSource | FieldLink
+export const isFieldLink = (s: SlotSource | undefined): s is FieldLink => s !== undefined && "field" in s;
+/** The reading of a service behind a slot (nothing for a link to a field) */
+export const serviceOf = (s: SlotSource | undefined): DataSource | undefined => (s === undefined || isFieldLink(s) ? undefined : s);
 export interface GridColumn { key: string; label?: string; type?: "text" | "number" }
 export interface FormField {
   key: string;
@@ -44,6 +50,10 @@ export interface FormField {
   source?: DataSource;
   /** a sub-field of a control (drop-down or radio buttons): takes its options from this slot of the control, plugged by the form field */
   options_from?: string;
+  /** a sub-field of a control (text, number, e-mail, date…): takes its VALUE from this slot of the control, plugged by the form field */
+  value_from?: string;
+  /** runtime only (never saved): a sub-field whose value comes from a slot the form locked */
+  locked?: boolean;
   columns?: GridColumn[];
   layout?: Layout;
   /** conditions and what they change (see rules.ts and triggers/formrules.py) */
@@ -59,7 +69,7 @@ export interface FormField {
   /** custom controls only: the whole value pre-filled from a web service (this form's own reading; the control carries none) */
   prefill?: import("./controls").ControlPrefill;
   /** custom controls only: one reading of a service per slot of the control (each its own connection); the control carries none */
-  sources?: Record<string, DataSource>;
+  sources?: Record<string, SlotSource>;
   /** a control nested in another: plugs each of its own slots into a slot of the parent control (the form reads the parent's slots only) */
   slot_map?: Record<string, string>;
 }

@@ -15,7 +15,7 @@ import { SegmentedControl } from "../components/SegmentedControl";
 import { LookMenu } from "./LookMenu";
 import { RulesOverlay } from "./rules/RulesOverlay";
 import { StyleEditor } from "./StyleEditor";
-import { controlIcon, fieldForControl, type ControlCard } from "./controls";
+import { controlIcon, fieldForControl, slotKind, type ControlCard, type SlotDecl } from "./controls";
 import { FIELD_TYPES, PART_TYPES, isBlock, type FieldType, type FormDefinition, type FormField, type FormSection, type FormStyle, type Layout } from "./types";
 import "./forms.css";
 import { keyed } from "../components/keyed";
@@ -70,9 +70,9 @@ interface Props {
   /** designing the sub-fields of a custom control: one section, no workflow, no style (published controls may be nested) */
   control?: boolean;
   /** designing a control: its slots (the sub-fields may take their options from one) */
-  slots?: Record<string, { label?: string }>;
+  slots?: Record<string, SlotDecl>;
   /** designing a control: declare slots (a nested control that has some is plugged into the slots of this one, created when missing) */
-  onSlots?: (next: Record<string, { label?: string }>) => void;
+  onSlots?: (next: Record<string, SlotDecl>) => void;
   /** the control being designed: it is never offered in its own palette (a control cannot use itself) */
   selfSlug?: string;
 }
@@ -204,7 +204,7 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
       const free = inputs.find((i) => !used.has(i.name));
       const key = free?.name ?? freeKey("champ_", used.size + 1);
       const label = FIELD_TYPES.find((t) => t.type === type)?.label ?? key;
-      const searchSlot = control && type === "combobox" ? Object.keys(slots ?? {})[0] : undefined; // dans un contrôle : reliée à un emplacement, sans options fixes
+      const searchSlot = control && type === "combobox" ? Object.keys(slots ?? {}).find((n) => slotKind(slots, n) === "list") : undefined; // dans un contrôle : reliée à un emplacement, sans options fixes
       f = {
         key,
         label: free ? free.name : label,
@@ -229,8 +229,9 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
       const own = { ...(slots ?? {}) };
       const map: Record<string, string> = {};
       for (const [name, sl] of inner) {
-        if (!own[name] && Object.keys(own).length < 10) own[name] = sl.label ? { label: sl.label } : {};
-        if (own[name]) map[name] = name;
+        if (!own[name] && Object.keys(own).length < 10)
+          own[name] = { ...(sl.label ? { label: sl.label } : {}), ...(sl.kind === "value" ? { kind: "value" as const } : {}) };
+        if (own[name] && slotKind(own, name) === slotKind(f.control?.spec.slots, name)) map[name] = name;
       }
       f = { ...f, slot_map: map };
       onSlots?.(own);
@@ -415,7 +416,7 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
   );
 
   const q = search.trim().toLowerCase();
-  const firstSlot = control ? Object.keys(slots ?? {})[0] : undefined; // une liste avec recherche d'un contrôle lit toujours un emplacement
+  const firstSlot = control ? Object.keys(slots ?? {}).find((n) => slotKind(slots, n) === "list") : undefined; // une liste avec recherche d'un contrôle lit toujours un emplacement
   const rows = (group: "data" | "content") =>
     FIELD_TYPES.filter(
       (t) =>

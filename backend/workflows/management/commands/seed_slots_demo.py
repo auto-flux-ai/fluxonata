@@ -28,6 +28,7 @@ FOLDER = "Exploitation/Emplacements"
 CONNECTIONS = {
     "vcenter-demo": "Hyperviseur fictif (réseaux, recherche à la frappe)",
     "netbox-demo": "Référentiel réseau fictif (VLAN par site)",
+    "crm-demo": "Annuaire de clients fictif (un identifiant retrouvé d'après un nom)",
 }
 
 SPEC = {
@@ -120,6 +121,80 @@ MACHINES = {
     ],
 }
 NESTED_FORM = "parc-de-machines"
+VALUE_FORM = "fiche-client"
+FICHE = {
+    "version": 1,
+    "mode": "group",
+    "slots": {
+        "nom_client": {"label": "Nom du client", "kind": "value"},
+        "id_client": {"label": "Identifiant du client", "kind": "value"},
+    },
+    "parts": [
+        {
+            "key": "nom",
+            "label": "Nom (repris du formulaire)",
+            "type": "text",
+            "value_from": "nom_client",
+            "layout": {"row": 1, "col": 1, "span": 6},
+        },
+        {
+            "key": "ident",
+            "label": "Identifiant (retrouvé par un appel)",
+            "type": "text",
+            "value_from": "id_client",
+            "layout": {"row": 1, "col": 7, "span": 6},
+        },
+        {"key": "note", "label": "Remarque", "type": "textarea", "layout": {"row": 2, "col": 1, "span": 12}},
+    ],
+}
+
+
+def value_definition() -> dict:
+    """Le champ « client » alimente la fiche : son nom est repris tel quel, son identifiant est retrouvé par un appel (un seul résultat attendu)."""
+    return {
+        "version": 1,
+        "sections": [
+            {
+                "id": "s1",
+                "title": "Fiche client",
+                "description": "Tapez « acme » : l'identifiant est retrouvé et verrouillé. Tapez « g » : plusieurs résultats, rien n'est rempli et le formulaire est bloqué.",
+                "fields": [
+                    {
+                        "key": "client",
+                        "type": "text",
+                        "label": "Client",
+                        "required": True,
+                        "layout": {"row": 1, "col": 1, "span": 6},
+                    },
+                    {
+                        "key": "fiche",
+                        "type": "custom",
+                        "label": "Fiche",
+                        "layout": {"row": 2, "col": 1, "span": 12},
+                        "control": {
+                            "ref": "fiche-client",
+                            "version": "1.0.0",
+                            "name": "Fiche client",
+                            "icon": "custom",
+                            "spec": copy.deepcopy(FICHE),
+                        },
+                        "sources": {
+                            "nom_client": {"field": "client"},
+                            "id_client": {
+                                "connection": "crm-demo",
+                                "path": "/clients/{client}",
+                                "params": ["client"],
+                                "items_path": "results",
+                                "value_path": "id",
+                                "label_path": "name",
+                                "locked": True,
+                            },
+                        },
+                    },
+                ],
+            }
+        ],
+    }
 
 
 def nested_definition() -> dict:
@@ -275,6 +350,12 @@ NESTED_CONTROLS = (
         MACHINES,
         "Lignes de machines, chacune avec une carte réseau (contrôle imbriqué) : les listes de la carte viennent des emplacements de ce contrôle.",
     ),
+    (
+        "fiche-client",
+        "Fiche client",
+        FICHE,
+        "Deux emplacements qui donnent une valeur : le nom repris d'un champ du formulaire, l'identifiant retrouvé par un appel (verrouillé).",
+    ),
 )
 
 
@@ -339,7 +420,9 @@ class Command(BaseCommand):
             formcontrols.check_spec(SPEC)
             or formcontrols.check_spec(MACHINES)
             or formengine.check_definition(definition())
+            or formcontrols.check_spec(FICHE)
             or formengine.check_definition(nested_definition())
+            or formengine.check_definition(value_definition())
         )
         if problems:
             raise CommandError(f"Exemple invalide : {problems}")
@@ -377,6 +460,18 @@ class Command(BaseCommand):
                 "folder": FOLDER,
                 "owner": owner,
                 "draft_definition": nested_definition(),
+                "tags": ["emplacements", "démo"],
+            },
+        )
+        Form.objects.get_or_create(
+            workspace=ws,
+            slug=VALUE_FORM,
+            defaults={
+                "name": "Fiche client (valeurs d'emplacement)",
+                "description": "Un champ du formulaire et un appel à un service remplissent deux champs du contrôle, l'un modifiable, l'autre verrouillé.",
+                "folder": FOLDER,
+                "owner": owner,
+                "draft_definition": value_definition(),
                 "tags": ["emplacements", "démo"],
             },
         )

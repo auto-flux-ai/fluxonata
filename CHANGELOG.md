@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Controles personnalises : emplacements qui donnent une valeur, liaison a un champ du formulaire ou a un appel, verrou**
+
+- Controles personnalises : emplacements qui donnent une valeur, liaison a un champ du formulaire ou a un appel, verrou, fenetre Lier les emplacements
+
+## Modifications
+
 **Controles personnalises : un controle imbrique recoit les emplacements de son parent (slot_map), MCP et documentation**
 
 - Controles personnalises : un controle imbriqué recoit les emplacements de son parent (slot_map)

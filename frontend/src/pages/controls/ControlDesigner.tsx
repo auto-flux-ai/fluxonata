@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { TagInput } from "../../components/Tags";
-import { CONTROL_ICONS, MAX_ITEMS, MAX_ROWS, MODES, producesOf, type ControlDisplay, type ControlItem, type ControlSpec } from "../../forms/controls";
+import { CONTROL_ICONS, MAX_ITEMS, MAX_ROWS, MODES, producesOf, type ControlDisplay, type ControlItem, type ControlSpec, type SlotDecl, type SlotKind } from "../../forms/controls";
 import { DefinitionEditor } from "../../forms/DefinitionEditor";
 import { FormIcon, IconButton, IconLabel, type FormIconName } from "../../forms/FormIcon";
 import { isBlock, type FormDefinition, type FormField } from "../../forms/types";
@@ -36,6 +36,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
   const [section, setSection] = useState<Section>("general");
   const [advanced, setAdvanced] = useState(false);
   const [newSlot, setNewSlot] = useState("");
+  const [newKind, setNewKind] = useState<SlotKind>("list");
   const wide = useWide();
   const [sideOn, setSideOn] = useState(savedSide);
   const toggleSide = () => { const next = !sideOn; setSideOn(next); try { window.localStorage.setItem(SIDE_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ } };
@@ -46,7 +47,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
   const slots = cfg.slots ?? {};
   const slotName = newSlot.trim();
   const slotNameOk = /^[a-z][a-z0-9_]{0,31}$/.test(slotName) && !(slotName in slots) && Object.keys(slots).length < 10;
-  const setSlots = (next: Record<string, { label?: string }>) => patch({ slots: Object.keys(next).length > 0 ? next : undefined });
+  const setSlots = (next: Record<string, SlotDecl>) => patch({ slots: Object.keys(next).length > 0 ? next : undefined });
   const items: ControlItem[] = cfg.items ?? [];
   // the dual list holds no details per option (the value is a plain list of the chosen values)
   const dualOk = cfg.mode === "items" && (cfg.display === "dual" || ![...parts, ...items.flatMap((i) => i.parts ?? [])].some((p) => !isBlock(p.type)));
@@ -112,8 +113,9 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
               <Card icon="wand" title="Comment ça marche" help="Le contrôle reste réutilisable : il dit seulement « ici, le formulaire me fournira des options ». Chaque formulaire choisit ensuite la connexion et le chemin de chaque emplacement (une connexion par emplacement : un service différent pour chacun).">
                 <ol className="cd-steps">
                   <li><strong>Déclarez</strong> un emplacement ci-dessous (par exemple <code>reseau</code>).</li>
-                  <li>Dans <strong>Champs</strong>, un sous-champ liste déroulante, boutons radio ou liste avec recherche choisit « Origine des options » : cet emplacement.</li>
-                  <li>Dans le <strong>formulaire</strong>, « Gérer les données d'un service » relie l'emplacement à un service.</li>
+                  <li>Choisissez ce qu'il <strong>donne</strong> : une liste de choix, ou une valeur (un identifiant, un nom…).</li>
+                  <li>Dans <strong>Champs</strong>, un sous-champ le prend : liste déroulante, boutons radio ou liste avec recherche (« Origine des options »), ou, pour une valeur, un champ texte, nombre, e-mail ou date (« Valeur reprise d'un emplacement »).</li>
+                  <li>Dans le <strong>formulaire</strong>, « Lier les emplacements » relie chaque emplacement à un champ du formulaire ou à un appel à un service, avec un verrou facultatif.</li>
                 </ol>
               </Card>
               <Card icon="link" title={`Emplacements du contrôle${Object.keys(slots).length > 0 ? ` (${Object.keys(slots).length}/10)` : ""}`}>
@@ -127,7 +129,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
                   <ul className="cd-slots">
                     {Object.entries(slots).map(([n, sl]) => {
                       const users = [
-                        ...parts.filter((f) => f.options_from === n).map((f) => f.label || f.key),
+                        ...parts.filter((f) => f.options_from === n || f.value_from === n).map((f) => f.label || f.key),
                         ...parts.filter((f) => f.slot_map && Object.values(f.slot_map).includes(n)).map((f) => `${f.label || f.key} (contrôle imbriqué)`),
                       ];
                       return (
@@ -135,12 +137,19 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
                           <code className="cd-slot-name">{n}</code>
                           <div className="field">
                             <label htmlFor={`cs-slot-${n}`}>Libellé montré au concepteur du formulaire</label>
-                            <input id={`cs-slot-${n}`} value={sl.label ?? ""} maxLength={120} disabled={!edit} placeholder={n} onChange={(e) => setSlots({ ...slots, [n]: e.target.value ? { label: e.target.value } : {} })} />
+                            <input id={`cs-slot-${n}`} value={sl.label ?? ""} maxLength={120} disabled={!edit} placeholder={n} onChange={(e) => setSlots({ ...slots, [n]: { ...(e.target.value ? { label: e.target.value } : {}), ...(sl.kind === "value" ? { kind: "value" as const } : {}) } })} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`cs-kind-${n}`}>Ce que donne l'emplacement</label>
+                            <select id={`cs-kind-${n}`} value={sl.kind ?? "list"} disabled={!edit} onChange={(e) => setSlots({ ...slots, [n]: { ...(sl.label ? { label: sl.label } : {}), ...(e.target.value === "value" ? { kind: "value" as const } : {}) } })}>
+                              <option value="list">Une liste de choix</option>
+                              <option value="value">Une valeur</option>
+                            </select>
                           </div>
                           <IconButton icon="trash" danger label={`Retirer l'emplacement ${n}`} disabled={!edit} onClick={() => setSlots(Object.fromEntries(Object.entries(slots).filter(([k]) => k !== n)))} />
                           <p className={`cd-slot-use${users.length === 0 ? " warn" : ""}`}>
                             <FormIcon name={users.length === 0 ? "warn" : "check"} size={14} />
-                            {users.length === 0 ? "Aucun sous-champ ne l'utilise encore : choisissez-le dans « Origine des options » d'un champ." : `Utilisé par : ${users.join(", ")}`}
+                            {users.length === 0 ? "Aucun sous-champ ne l'utilise encore : choisissez-le dans « Origine des options » ou « Valeur reprise d'un emplacement » d'un champ." : `Utilisé par : ${users.join(", ")}`}
                           </p>
                         </li>
                       );
@@ -151,9 +160,16 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
                   <div className="cd-slot-add">
                     <div className="field">
                       <label htmlFor="cs-slot-new">Nouvel emplacement</label>
-                      <input id="cs-slot-new" value={newSlot} maxLength={32} placeholder="reseau" aria-describedby="cs-slot-hint" onChange={(e) => setNewSlot(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && slotNameOk) { e.preventDefault(); setSlots({ ...slots, [slotName]: {} }); setNewSlot(""); } }} />
+                      <input id="cs-slot-new" value={newSlot} maxLength={32} placeholder="reseau" aria-describedby="cs-slot-hint" onChange={(e) => setNewSlot(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && slotNameOk) { e.preventDefault(); setSlots({ ...slots, [slotName]: newKind === "value" ? { kind: "value" } : {} }); setNewSlot(""); } }} />
                     </div>
-                    <button type="button" className="primary" disabled={!slotNameOk} onClick={() => { setSlots({ ...slots, [slotName]: {} }); setNewSlot(""); }}><IconLabel icon="plus">Ajouter</IconLabel></button>
+                    <div className="field">
+                      <label htmlFor="cs-slot-newkind">Donne</label>
+                      <select id="cs-slot-newkind" value={newKind} onChange={(e) => setNewKind(e.target.value as SlotKind)}>
+                        <option value="list">Une liste</option>
+                        <option value="value">Une valeur</option>
+                      </select>
+                    </div>
+                    <button type="button" className="primary" disabled={!slotNameOk} onClick={() => { setSlots({ ...slots, [slotName]: newKind === "value" ? { kind: "value" } : {} }); setNewSlot(""); }}><IconLabel icon="plus">Ajouter</IconLabel></button>
                   </div>
                 )}
                 {edit && (slotName !== "" && !slotNameOk

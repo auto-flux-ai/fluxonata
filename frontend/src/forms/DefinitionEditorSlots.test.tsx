@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AppContext, type Ctx } from "../context";
+import type { SlotDecl } from "./controls";
 import { DefinitionEditor } from "./DefinitionEditor";
 import { emptyDefinition, type FormDefinition } from "./types";
 
@@ -36,7 +37,7 @@ const CARD = {
   },
 };
 
-function show(slots?: Record<string, { label?: string }>, onSlots?: (s: Record<string, { label?: string }>) => void) {
+function show(slots?: Record<string, SlotDecl>, onSlots?: (s: Record<string, SlotDecl>) => void) {
   api.mockImplementation(async () => ({ results: [CARD] }));
   const onChange = vi.fn<(d: FormDefinition) => void>();
   const ctx = { workspace: { slug: "team-a" }, can: () => true } as unknown as Ctx;
@@ -65,6 +66,17 @@ describe("palette d'un contrôle : « Liste avec recherche »", () => {
     const added = onChange.mock.calls.at(-1)?.[0].sections[0]?.fields.at(-1);
     expect(added).toMatchObject({ type: "combobox", options_from: "reseau" });
     expect(added?.options).toBeUndefined();
+  });
+
+  it("la liste avec recherche se relie au premier emplacement qui donne une LISTE (pas à une valeur)", () => {
+    const onChange = show({ ident: { kind: "value" }, reseau: {} });
+    fireEvent.click(screen.getByRole("button", { name: /Liste avec recherche/ }));
+    expect(onChange.mock.calls.at(-1)?.[0].sections[0]?.fields.at(-1)).toMatchObject({ type: "combobox", options_from: "reseau" });
+  });
+
+  it("n'est pas proposée quand tous les emplacements donnent une valeur", () => {
+    show({ ident: { kind: "value" } });
+    expect(screen.queryByRole("button", { name: /Liste avec recherche/ })).toBeNull();
   });
 
   it("ajouter un contrôle qui a des emplacements les relie à ceux du contrôle, en déclarant ceux qui manquent", async () => {

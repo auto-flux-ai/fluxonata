@@ -1,15 +1,20 @@
 import { useState, type ReactNode } from "react";
 import { HelpTip } from "../components/HelpTip";
 import { Overlay } from "../components/Overlay";
-import type { ControlPrefill, ControlSpec } from "./controls";
+import { slotKind, type ControlPrefill, type ControlSpec } from "./controls";
 import { FormIcon } from "./FormIcon";
 import { ModeTabs } from "./ModeTabs";
 import { CallCard, ServiceTry, ShapingCard, SpotsCard } from "./ServiceFields";
 import { withChooser } from "./serviceParams";
-import type { DataSource, FormField } from "./types";
+import { isFieldLink, type DataSource, type FormField, type SlotSource } from "./types";
+
+/** the form fields whose value a slot that offers a value may take */
+const READABLE = ["text", "textarea", "number", "email", "date", "select", "radio", "combobox"];
 
 interface Props {
   field: FormField;
+  /** the other fields of the form (a slot that offers a value may take the value of one of them) */
+  fields?: FormField[];
   connections: string[];
   onApply: (next: FormField) => void;
   onClose: () => void;
@@ -24,21 +29,26 @@ const valid = (c: { connection: string; path: string; connection_from?: string; 
 /** « Données depuis un service », in a window centred on the screen like the conditions: what the FIELD reads from a web service (the
  * control is reused by many forms, which each read their own): its options (if the control takes them) and/or its pre-filled value.
  * Each reading is tried on a sample reply, without any call. Nothing changes until « Appliquer ». */
-export function ServiceOverlay({ field, connections, onApply, onClose }: Props) {
+export function ServiceOverlay({ field, fields = [], connections, onApply, onClose }: Props) {
   const spec = field.control?.spec;
   const canOptions = Boolean(spec?.dynamic);
   const slotNames = Object.keys(spec?.slots ?? {});
   const [tab, setTab] = useState<string>(canOptions ? "options" : slotNames[0] ? `slot:${slotNames[0]}` : "prefill");
   const [source, setSource] = useState<DataSource | undefined>(field.source);
-  const [sources, setSources] = useState<Record<string, DataSource>>(field.sources ?? {});
+  const [sources, setSources] = useState<Record<string, SlotSource>>(field.sources ?? {});
   const [prefill, setPrefill] = useState<ControlPrefill | undefined>(field.prefill);
   if (!spec) return null;
   const initial = { connection: connections[0] ?? "", path: "/" };
-  const slotsDone = slotNames.every((n) => sources[n] !== undefined && valid(sources[n]));
+  const slotOk = (n: string): boolean => {
+    const src = sources[n];
+    return src !== undefined && (isFieldLink(src) ? src.field !== "" : valid(src));
+  };
+  const slotsDone = slotNames.every(slotOk);
+  const candidates = fields.filter((f) => f.key !== field.key && READABLE.includes(f.type));
   const ok = valid(source) && valid(prefill) && slotsDone;
   const apply = () => {
     const { source: _s, prefill: _p, sources: _m, ...rest } = field;
-    const plugged = Object.fromEntries(slotNames.map((n) => [n, withChooser(sources[n] as DataSource)]));
+    const plugged = Object.fromEntries(slotNames.map((n) => [n, isFieldLink(sources[n]) ? sources[n] : withChooser(sources[n] as DataSource)]));
     onApply({
       ...rest,
       ...(source ? { source: withChooser(source) } : {}),
@@ -49,14 +59,14 @@ export function ServiceOverlay({ field, connections, onApply, onClose }: Props) 
   };
   const tabs = [
     ...(canOptions ? [{ id: "options", label: `Options${source ? " ✓" : ""}`, icon: "list2" as const }] : []),
-    ...slotNames.map((n) => ({ id: `slot:${n}`, label: `${spec?.slots?.[n]?.label || n}${sources[n] ? " ✓" : ""}`, icon: "link" as const })),
+    ...slotNames.map((n) => ({ id: `slot:${n}`, label: `${spec?.slots?.[n]?.label || n}${slotOk(n) ? " ✓" : ""}`, icon: "link" as const })),
     { id: "prefill", label: `Valeur préremplie${prefill ? " ✓" : ""}`, icon: "wand" as const },
   ];
   return (
     <Overlay
       variant="modal"
       wide
-      title={`Service — « ${field.label || field.key} »`}
+      title={`Lier les emplacements — « ${field.label || field.key} »`}
       onClose={onClose}
       footer={
         <>
@@ -85,30 +95,16 @@ export function ServiceOverlay({ field, connections, onApply, onClose }: Props) 
         )}
       </div>
       {tab.startsWith("slot:") && slotNames.includes(tab.slice(5)) ? (
-        <div className="sv-pane">
-          <header className="sv-slot">
-            <span className="sv-slot-ic">
-              <FormIcon name="link" size={20} />
-            </span>
-            <div className="sv-slot-tx">
-              <h4>Emplacement « {spec.slots?.[tab.slice(5)]?.label || tab.slice(5)} »</h4>
-              <p>Lu par sa propre connexion (une connexion par emplacement). Les valeurs choisies sont comparées à ce que le service a réellement proposé.</p>
-              <p className="sv-slot-tip">
-                <FormIcon name="search" size={14} /> Avec <code>{"{q}"}</code> dans le chemin (et « q » dans les champs lus), la liste se recherche à la frappe
-                : le sous-champ relié doit être une « liste avec recherche ».
-              </p>
-            </div>
-          </header>
-          <ReadingTabs
-            key={tab}
-            idPrefix={`fp-slot-${tab.slice(5)}`}
-            kind="options"
-            spec={CHOICE_SPEC}
-            value={sources[tab.slice(5)] ?? { ...initial }}
-            connections={connections}
-            onChange={(v) => setSources((m) => ({ ...m, [tab.slice(5)]: v as DataSource }))}
-          />
-        </div>
+        <SlotPane
+          key={tab}
+          name={tab.slice(5)}
+          spec={spec}
+          value={sources[tab.slice(5)]}
+          candidates={candidates}
+          connections={connections}
+          initial={initial}
+          onChange={(v) => setSources((m) => ({ ...m, [tab.slice(5)]: v }))}
+        />
       ) : tab === "options" && canOptions ? (
         <div className="sv-pane">
           <div className="sv-switch field field-inline">
@@ -281,5 +277,116 @@ export function ChoiceSourceOverlay({ field, connections, onApply, onClose }: Pr
       {pane("shape", <ShapingCard idPrefix="fp-choice" value={source} onChange={setSource} />)}
       {pane("try", <ServiceTry kind="options" spec={CHOICE_SPEC} config={source} />)}
     </Overlay>
+  );
+}
+
+/** One slot of the control: what fills it. A slot that gives a LIST reads a service; a slot that gives ONE VALUE reads another field of the form or a
+ * service (then its only result). A value may be locked: the sub-fields plugged into it cannot be edited (the server checks it again). */
+function SlotPane({
+  name,
+  spec,
+  value,
+  candidates,
+  connections,
+  initial,
+  onChange,
+}: {
+  name: string;
+  spec: ControlSpec;
+  value: SlotSource | undefined;
+  candidates: FormField[];
+  connections: string[];
+  initial: DataSource;
+  onChange: (v: SlotSource) => void;
+}) {
+  const asValue = slotKind(spec.slots, name) === "value";
+  const label = spec.slots?.[name]?.label || name;
+  const link = value !== undefined && isFieldLink(value);
+  const locked = value?.locked === true;
+  const lock = (on: boolean) => onChange(link ? { ...value, locked: on || undefined } : { ...(value ?? initial), locked: on || undefined });
+  return (
+    <div className="sv-pane">
+      <header className="sv-slot">
+        <span className="sv-slot-ic">
+          <FormIcon name="link" size={20} />
+        </span>
+        <div className="sv-slot-tx">
+          <h4>
+            Emplacement « {label} » · {asValue ? "une valeur" : "une liste"}
+          </h4>
+          {asValue ? (
+            <p>
+              Les sous-champs reliés à cet emplacement en reçoivent la valeur : celle d'un autre champ du formulaire, ou le résultat d'un appel à un service (un
+              seul résultat attendu : s'il y en a plusieurs, rien n'est rempli et un message le dit).
+            </p>
+          ) : (
+            <>
+              <p>Lu par sa propre connexion (une connexion par emplacement). Les valeurs choisies sont comparées à ce que le service a réellement proposé.</p>
+              <p className="sv-slot-tip">
+                <FormIcon name="search" size={14} /> Avec <code>{"{q}"}</code> dans le chemin (et « q » dans les champs lus), la liste se recherche à la frappe
+                : le sous-champ relié doit être une « liste avec recherche ».
+              </p>
+            </>
+          )}
+        </div>
+      </header>
+      {asValue && (
+        <>
+          <div className="cc-tabs sv-steps">
+            <ModeTabs
+              label={`Origine de la valeur de « ${label} »`}
+              active={link ? "field" : "call"}
+              onChange={(t) =>
+                onChange(
+                  t === "field"
+                    ? { field: candidates[0]?.key ?? "", ...(locked ? { locked: true } : {}) }
+                    : { ...initial, ...(locked ? { locked: true } : {}) },
+                )
+              }
+              tabs={[
+                { id: "field", label: "Champ du formulaire", icon: "link" },
+                { id: "call", label: "Appel à un service", icon: "wand" },
+              ]}
+            />
+          </div>
+          <div className="sv-switch field field-inline">
+            <input id={`fp-lock-${name}`} type="checkbox" className="adm-switch" checked={locked} onChange={(e) => lock(e.target.checked)} />
+            <label htmlFor={`fp-lock-${name}`}>Verrouiller : la valeur n'est pas modifiable</label>
+            <HelpTip label="Aide : verrouiller">
+              Le sous-champ est en lecture seule et le serveur refuse une autre valeur que celle de la source (le champ choisi, ou ce que le service a répondu).
+              Sans verrou, la valeur est une proposition que la personne peut changer.
+            </HelpTip>
+          </div>
+        </>
+      )}
+      {link ? (
+        <div className="field">
+          <label htmlFor={`fp-from-${name}`}>Champ du formulaire dont on reprend la valeur</label>
+          <select
+            id={`fp-from-${name}`}
+            value={value.field}
+            aria-invalid={!value.field || undefined}
+            onChange={(e) => onChange({ ...value, field: e.target.value })}
+          >
+            <option value="">(à choisir)</option>
+            {candidates.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label || f.key}
+              </option>
+            ))}
+          </select>
+          {candidates.length === 0 && <p className="hint">Aucun autre champ (texte, nombre, date, liste…) dans ce formulaire.</p>}
+        </div>
+      ) : (
+        <ReadingTabs
+          idPrefix={`fp-slot-${name}`}
+          kind="options"
+          spec={CHOICE_SPEC}
+          value={(value as DataSource | undefined) ?? { ...initial }}
+          connections={connections}
+          onChange={(v) => onChange({ ...(v as DataSource), ...(locked ? { locked: true } : {}) })}
+        />
+      )}
+    </div>
   );
 }

@@ -8,7 +8,9 @@ import { FormIcon, IconButton, IconLabel } from "./FormIcon";
 import { isEmpty } from "./logic";
 import { validateDefinition } from "./logic";
 import { waitingFor } from "./serviceParams";
-import { isBlock, type DataSource, type FormField } from "./types";
+import { fillValue, valueParts, type Given } from "./slotValues";
+import { isBlock, isFieldLink, serviceOf, type DataSource, type FormField, type SlotSource } from "./types";
+import { slotKind } from "./controls";
 
 /** Une ligne repliée en quelques mots : les premières valeurs saisies, dans l'ordre des sous-champs. */
 const summaryOf = (parts: FormField[], row: Record<string, unknown>): string =>
@@ -82,7 +84,7 @@ function useServiceItems(key: string, source: DataSource | undefined, values: Ro
   return { ...state, waiting: enabled ? waiting : [] };
 }
 
-type SlotState = { items: ControlItem[]; loading: boolean; error: string; waiting: string[] };
+type SlotState = { items: ControlItem[]; loading: boolean; error: string; waiting: string[]; value?: string; locked?: boolean };
 /** What a control hands to the controls nested in it: the options of its slots, the slots searched while typing, and how to search one.
  * A nested control plugs its own slots into these (`slot_map`) and never reads a service itself. */
 type SlotScope = { slots: Record<string, SlotState>; searched: Record<string, DataSource>; search: (slot: string, q: string) => Promise<unknown> };
@@ -95,9 +97,10 @@ const through = <T,>(link: Record<string, string>, from: Record<string, T>): Rec
   );
 /** The options of every slot of a control: the form field plugs a reading of a service into each (its own connection), the server asks them
  * one by one for the worker. A slot waits for the fields its path reads; a failing slot is empty with a message and never blocks the others. */
-function useSlots(key: string, sources: Record<string, DataSource> | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean) {
-  const names = Object.keys(sources ?? {}).filter((n) => !(sources?.[n]?.params ?? []).includes("q")); // un emplacement « avec q » se charge à la frappe (voir `searchLookup`)
-  const signature = JSON.stringify(names.map((n) => [n, paramsOf(sources?.[n]?.params, values), waitingFor(sources?.[n], values)]));
+function useSlots(key: string, sources: Record<string, SlotSource> | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean) {
+  const reads = (n: string) => serviceOf(sources?.[n]);
+  const names = Object.keys(sources ?? {}).filter((n) => reads(n) && !(reads(n)?.params ?? []).includes("q")); // un emplacement « avec q » se charge à la frappe (voir `searchLookup`) ; un lien vers un champ n'appelle rien
+  const signature = JSON.stringify(names.map((n) => [n, paramsOf(reads(n)?.params, values), waitingFor(reads(n), values)]));
   const [state, setState] = useState<Record<string, SlotState>>({});
   useEffect(() => {
     const plan = JSON.parse(signature) as [string, Record<string, string>, string[]][];
@@ -197,7 +200,29 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   const prefill = usePrefill(field.key, field.prefill, values, lookup, allow.prefill, value, setValue, touched);
   const outer = useContext(Scope);
   const link = outer ? field.slot_map : undefined; // un contrôle imbriqué : ses emplacements sont ceux du contrôle qui le contient
-  const ownSlots = useSlots(field.key, field.sources, values, lookup, allow.options);
+  const served = useSlots(field.key, field.sources, values, lookup, allow.options);
+  /** what each slot of this control gives: the options a service answered, or (a slot that offers a value) THE value: the other field's, or the
+   * only result of the service (several results are no value: the message says so, and a locked sub-field then blocks the form) */
+  const ownSlots: Record<string, SlotState> = {};
+  for (const [n, src] of Object.entries(field.sources ?? {})) {
+    const locked = src.locked === true;
+    if (isFieldLink(src)) {
+      const raw = values[src.field];
+      const text = typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
+      ownSlots[n] = { items: text ? [{ value: text }] : [], loading: false, error: "", waiting: [], value: text || undefined, locked };
+      continue;
+    }
+    const st = served[n];
+    if (!st) continue;
+    if (slotKind(spec?.slots, n) !== "value") ownSlots[n] = st;
+    else
+      ownSlots[n] = {
+        ...st,
+        locked,
+        value: st.items.length === 1 ? st.items[0]?.value : undefined,
+        error: st.items.length > 1 ? "plusieurs résultats : l'appel doit n'en renvoyer qu'un seul." : st.error,
+      };
+  }
   // Un emplacement dont la lecture prend `q` : le sous-champ « liste avec recherche » interroge le serveur à la frappe (comme une liste de
   // premier niveau). Son `source` (mémorisé : il ne change que si la lecture ou les champs qu'elle lit changent) ne déclare que `q` ; les
   // autres paramètres sont pris dans le formulaire au moment de l'appel, par `searchLookup`.
@@ -205,8 +230,8 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   readNow.current = { field, values, lookup, outer };
   const searchKey = JSON.stringify(
     Object.entries(field.sources ?? {})
-      .filter(([, s]) => (s.params ?? []).includes("q"))
-      .map(([n, s]) => [n, s, paramsOf(s.params, values)]),
+      .filter(([, s]) => (serviceOf(s)?.params ?? []).includes("q"))
+      .map(([n, s]) => [n, s, paramsOf(serviceOf(s)?.params, values)]),
   );
   const ownSearched = useMemo(
     () => Object.fromEntries((JSON.parse(searchKey) as [string, DataSource][]).map(([n, s]) => [n, { ...s, params: ["q"] }])),
@@ -218,7 +243,7 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   const searchSlot = useCallback((slot: string, q: string): Promise<unknown> => {
     const { field: f, values: v, lookup: ask, outer: up } = readNow.current;
     if (f.slot_map && up) return up.search(f.slot_map[slot] ?? "", q);
-    const src = f.sources?.[slot];
+    const src = serviceOf(f.sources?.[slot]);
     if (!ask || !src || waitingFor(src, v).length > 0) return Promise.resolve([]); // un champ lu par le chemin manque : rien n'est demandé
     return ask(f.key, { ...paramsOf(src.params, v), q }, "options", slot);
   }, []);
@@ -232,10 +257,30 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
     [searchSlot],
   );
   const scope: SlotScope = { slots, searched, search: searchSlot };
+  // Les sous-champs reliés à un emplacement qui donne une valeur la reçoivent (écrite dans la valeur du contrôle, sans compter comme une saisie)
+  const given: Given = {};
+  for (const p of valueParts(spec)) {
+    const st = p.value_from ? slots[p.value_from] : undefined;
+    if (st && p.value_from) given[p.value_from] = { value: st.value, locked: st.locked };
+  }
+  const givenKey = JSON.stringify(given);
+  const auto = useRef<Record<string, string | undefined>>({});
+  const fillSlots = useEffectEvent(() => {
+    if (!spec || disabled || Object.keys(given).length === 0) return;
+    const next = fillValue(spec, itemsOf(field), value, given, auto.current);
+    auto.current = Object.fromEntries(Object.entries(given).map(([k, g]) => [k, g.value]));
+    if (next !== value) setValue(next);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: l'événement lit toujours les dernières valeurs ; seuls un changement des emplacements ou de la valeur le relancent
+  useEffect(() => fillSlots(), [givenKey, value, disabled]);
   if (!spec) return <p className="hint">Contrôle inconnu.</p>;
   /** the sub-fields plugged into a slot get that slot's options: loaded at once (none until the service answered), or searched while typing */
   const plug = (parts: FormField[]): FormField[] =>
     parts.map((p) => {
+      if (p.value_from) {
+        const st = slots[p.value_from];
+        return st?.locked ? { ...p, locked: true, ...(st.error ? { required: true } : {}) } : p;
+      }
       if (!p.options_from) return p;
       const search = searched[p.options_from];
       return search ? { ...p, type: "combobox", source: search } : { ...p, options: slots[p.options_from]?.items ?? [] };
@@ -271,7 +316,9 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
           {prefill.error}
         </p>
       )}
-      {Object.entries(field.sources ?? {}).map(([name, src]) => {
+      {Object.entries(field.sources ?? {}).map(([name, link]) => {
+        const src = serviceOf(link);
+        if (!src) return null;
         const label = spec.slots?.[name]?.label || name;
         const st = slots[name];
         const waits = waitingFor(src, values);

@@ -36,11 +36,15 @@ export interface ControlSpec {
   /** items / choice: the options are supplied by the form that uses the control (its field reads a service for them) */
   dynamic?: boolean;
   /** named places the FORM fills with a reading of a service (`sources` of its field); a sub-field plugs into one with `options_from` */
-  slots?: Record<string, { label?: string }>;
+  slots?: Record<string, SlotDecl>;
   /** items shown as a dual list: the titles of its two columns (default: « Disponibles » / « Sélectionnés ») */
   available_label?: string;
   chosen_label?: string;
 }
+/** A slot offers a `list` of choices (default) or one single `value` */
+export type SlotKind = "list" | "value";
+export interface SlotDecl { label?: string; kind?: SlotKind }
+export const slotKind = (slots: Record<string, SlotDecl> | undefined, name: string): SlotKind => slots?.[name]?.kind ?? "list";
 export interface ControlRef { ref: string; version: string; name?: string; icon?: string; spec: ControlSpec }
 export interface ControlCard {
   slug: string; name: string; description: string; icon: string; folder: string; used_by?: number; tags: string[]; owner: string | null; mode: ControlMode | null; parts: number;

@@ -9,13 +9,15 @@
 
     GET /reseaux?q=<texte>   150 réseaux fictifs (zone-numéro), filtrés par `q` : {"data": {"rows": [{id, name}]}} (emplacement à recherche)
     GET /vlans?site=<site>   les VLAN fictifs d'un site (paris, lyon) : {"results": [{id, name}]} (emplacement lu une fois)
+    GET /clients/<nom>       les clients fictifs dont le nom contient <nom> : {"results": [{id, name}]} (emplacement qui donne une valeur :
+                             « acme » n'en renvoie qu'un, « g » en renvoie plusieurs)
 
 Lancée par scripts/dev-up.sh sur 127.0.0.1:8765. Le serveur de la plateforme ne l'appelle que si cette adresse figure dans
 ORCH_EGRESS_ALLOWLIST (environnement de développement : à décider par l'opérateur)."""
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 BRANDS = [
     {"id": "saab", "name": "Saab"},
@@ -75,6 +77,12 @@ VLANS = {
     "paris": [{"id": "pa-10", "name": "VLAN 10 serveurs (Paris)"}, {"id": "pa-20", "name": "VLAN 20 postes (Paris)"}, {"id": "pa-30", "name": "VLAN 30 invités (Paris)"}],
     "lyon": [{"id": "ly-10", "name": "VLAN 10 serveurs (Lyon)"}, {"id": "ly-40", "name": "VLAN 40 sauvegarde (Lyon)"}],
 }
+CLIENTS = [
+    {"id": "cli-1001", "name": "ACME Industries"},
+    {"id": "cli-1002", "name": "Globex"},
+    {"id": "cli-1003", "name": "Initech"},
+    {"id": "cli-1004", "name": "Gringotts"},
+]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -89,6 +97,9 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/vlans":
             site = (parse_qs(url.query).get("site") or [""])[0].strip().lower()
             body = {"results": VLANS.get(site, [])}
+        elif url.path.startswith("/clients/"):
+            name = unquote(url.path[len("/clients/") :]).strip().lower()
+            body = {"results": [c for c in CLIENTS if name and name in c["name"].lower()]}
         elif url.path == "/serveurs":
             body = {"data": {"rows": SERVERS}}
         elif url.path == "/selection":

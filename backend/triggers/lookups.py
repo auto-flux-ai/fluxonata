@@ -79,7 +79,7 @@ def source_in(definition, field_key: str, kind: str = "options", slot: str = "")
         return None
     if slot:
         found = (f.get("sources") or {}).get(slot) if kind == "options" and f.get("type") == "custom" else None
-        return found if isinstance(found, dict) else None
+        return found if isinstance(found, dict) and "field" not in found else None  # « field » : no service to call
     found = (
         f.get("source") if kind == "options" else (f.get("prefill") if f.get("type") in ("custom", "chart") else None)
     )

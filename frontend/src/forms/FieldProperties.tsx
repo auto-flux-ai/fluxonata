@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../context";
 import { COMPUTABLE } from "./calc";
-import { controlIcon, fieldForControl, MODES, producesOf, type ControlCard } from "./controls";
+import { controlIcon, fieldForControl, MODES, producesOf, slotKind, type ControlCard, type SlotDecl } from "./controls";
+import { NestedLinkOverlay } from "./NestedLinkOverlay";
 import { LinesField } from "./LinesField";
 import { connectionLabel } from "./serviceParams";
 import { ChoiceSourceOverlay, ServiceOverlay } from "./ServiceOverlay";
@@ -23,6 +24,8 @@ import {
   type FieldType,
   type FormField,
   type GridColumn,
+  isFieldLink,
+  serviceOf,
 } from "./types";
 
 export interface InputInfo {
@@ -55,6 +58,9 @@ function textToColumns(t: string): GridColumn[] {
     });
 }
 
+/** the sub-fields of a control that may take their value from a slot (see `value_from`) */
+const VALUE_TYPES: FieldType[] = ["text", "textarea", "number", "email", "date"];
+
 interface Props {
   field: FormField;
   earlier: FormField[] /** fields a formula may read (a loop through a calculated value is refused) */;
@@ -63,7 +69,7 @@ interface Props {
   connections: string[];
   onChange: (f: FormField) => void /** a sub-field of a custom control: no workflow input, no dynamic list */;
   part?: boolean /** a sub-field of a control: the slots of that control (named places the form plugs a service into) */;
-  slots?: Record<string, { label?: string }>;
+  slots?: Record<string, SlotDecl>;
 }
 
 /** The properties of one field: what it asks, how it is bound to the workflow, its choices and when it is shown. */
@@ -76,6 +82,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
   });
   const [rulesOpen, setRulesOpen] = useState<false | "rules" | "calc">(false);
   const [serviceOpen, setServiceOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [choiceOpen, setChoiceOpen] = useState(false);
   const set = (patch: Partial<FormField>) => onChange({ ...field, ...patch });
   const isChoice = CHOICE_TYPES.includes(field.type);
@@ -93,7 +100,8 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
       delete next.chosen_label;
     }
     if (type !== "select" && type !== "radio" && type !== "combobox") delete next.options_from;
-    const firstSlot = Object.keys(slots ?? {})[0];
+    if (!VALUE_TYPES.includes(type)) delete next.value_from;
+    const firstSlot = Object.keys(slots ?? {}).find((n) => slotKind(slots, n) === "list");
     if (part && type === "combobox" && firstSlot) {
       delete next.options;
       next.options_from = next.options_from ?? firstSlot;
@@ -318,13 +326,27 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
             )}
             {Object.entries(field.control.spec.slots ?? {}).map(([name, slot]) => {
               const src = field.sources?.[name];
-              return src ? (
-                <p key={name} className="fb-rsum" title={src.path}>
-                  <strong>{slot.label || name} :</strong> {connectionLabel(src)} · <code>{src.path}</code>
+              const link = src && isFieldLink(src) ? src : undefined;
+              const call = serviceOf(src);
+              const what = slotKind(field.control?.spec.slots, name) === "value" ? "valeur" : "liste";
+              return link ? (
+                <p key={name} className="fb-rsum" title={link.field}>
+                  <strong>
+                    {slot.label || name} ({what}) :
+                  </strong>{" "}
+                  champ « {label(link.field)} »{link.locked ? " · verrouillé" : ""}
+                </p>
+              ) : call ? (
+                <p key={name} className="fb-rsum" title={call.path}>
+                  <strong>
+                    {slot.label || name} ({what}) :
+                  </strong>{" "}
+                  {connectionLabel(call)} · <code>{call.path}</code>
+                  {call.locked ? " · verrouillé" : ""}
                 </p>
               ) : (
                 <p key={name} className="field-error" role="alert">
-                  <FormIcon name="warn" size={14} /> « {slot.label || name} » : emplacement à relier à un service.
+                  <FormIcon name="warn" size={14} /> « {slot.label || name} » : emplacement à lier à un champ ou à un service.
                 </p>
               );
             })}
@@ -333,10 +355,16 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
             )}
             <button type="button" onClick={() => setServiceOpen(true)} aria-haspopup="dialog">
               <IconLabel icon="link">
-                {field.source || field.prefill || field.sources ? "Gérer les données d'un service" : "Lire les données d'un service"}
+                {field.control.spec.slots && Object.keys(field.control.spec.slots).length > 0
+                  ? "Lier les emplacements"
+                  : field.source || field.prefill || field.sources
+                    ? "Gérer les données d'un service"
+                    : "Lire les données d'un service"}
               </IconLabel>
             </button>
-            {serviceOpen && <ServiceOverlay field={field} connections={connections} onApply={onChange} onClose={() => setServiceOpen(false)} />}
+            {serviceOpen && (
+              <ServiceOverlay field={field} fields={earlier} connections={connections} onApply={onChange} onClose={() => setServiceOpen(false)} />
+            )}
           </fieldset>
         )}
         {part && field.type === "custom" && field.control && Object.keys(field.control.spec.slots ?? {}).length > 0 && (
@@ -349,34 +377,55 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
               relie que ceux-là).
             </p>
             {Object.entries(field.control.spec.slots ?? {}).map(([name, sl]) => {
-              const to = field.slot_map?.[name] ?? "";
-              return (
-                <div className="field" key={name}>
-                  <label htmlFor={`fp-map-${name}`}>{sl.label || name} →</label>
-                  <select
-                    id={`fp-map-${name}`}
-                    value={to}
-                    aria-invalid={!to || undefined}
-                    onChange={(e) => {
-                      const { [name]: _gone, ...rest } = field.slot_map ?? {};
-                      onChange({ ...field, slot_map: e.target.value ? { ...rest, [name]: e.target.value } : rest });
-                    }}
-                  >
-                    <option value="">(à choisir)</option>
-                    {Object.entries(slots ?? {}).map(([n, s]) => (
-                      <option key={n} value={n}>
-                        Emplacement « {s.label || n} » de ce contrôle
-                      </option>
-                    ))}
-                  </select>
-                  {!to && (
-                    <p className="field-error" role="alert">
-                      <FormIcon name="warn" size={14} /> Choisissez l'emplacement de ce contrôle qui alimente « {sl.label || name} ».
-                    </p>
-                  )}
-                </div>
+              const to = field.slot_map?.[name];
+              return to ? (
+                <p key={name} className="fb-rsum">
+                  <strong>{sl.label || name}</strong> → emplacement « {slots?.[to]?.label || to} »
+                </p>
+              ) : (
+                <p key={name} className="field-error" role="alert">
+                  <FormIcon name="warn" size={14} /> « {sl.label || name} » : emplacement à lier.
+                </p>
               );
             })}
+            <button type="button" onClick={() => setLinkOpen(true)} aria-haspopup="dialog">
+              <IconLabel icon="link">Lier les emplacements</IconLabel>
+            </button>
+            {linkOpen && <NestedLinkOverlay field={field} slots={slots ?? {}} onApply={onChange} onClose={() => setLinkOpen(false)} />}
+          </fieldset>
+        )}
+        {part && VALUE_TYPES.includes(field.type) && Object.keys(slots ?? {}).some((n) => slotKind(slots, n) === "value") && (
+          <fieldset>
+            <legend>
+              <FormIcon name="link" size={14} /> Valeur depuis un emplacement
+            </legend>
+            <div className="field">
+              <label htmlFor="fp-vfrom">Valeur reprise d'un emplacement</label>
+              <select
+                id="fp-vfrom"
+                value={field.value_from ?? ""}
+                onChange={(e) => {
+                  const n = { ...field };
+                  if (e.target.value) n.value_from = e.target.value;
+                  else delete n.value_from;
+                  onChange(n);
+                }}
+              >
+                <option value="">Saisie libre (aucun emplacement)</option>
+                {Object.entries(slots ?? {})
+                  .filter(([n]) => slotKind(slots, n) === "value")
+                  .map(([n, s]) => (
+                    <option key={n} value={n}>
+                      Emplacement « {s.label || n} »
+                    </option>
+                  ))}
+              </select>
+              {field.value_from && (
+                <p className="hint">
+                  Le formulaire qui utilise ce contrôle lie l'emplacement « {field.value_from} » à un champ ou à un service, et peut verrouiller la valeur.
+                </p>
+              )}
+            </div>
           </fieldset>
         )}
         {isChoice && (
@@ -403,39 +452,43 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
                 <label htmlFor="fp-dyn">Liste dynamique (alimentée par un service)</label>
               </div>
             )}
-            {part && (field.type === "select" || field.type === "radio" || field.type === "combobox") && Object.keys(slots ?? {}).length > 0 && (
-              <div className="field">
-                <label htmlFor="fp-from">Origine des options</label>
-                <select
-                  id="fp-from"
-                  value={field.options_from ?? ""}
-                  onChange={(e) => {
-                    const n = { ...field };
-                    if (e.target.value) {
-                      delete n.options;
-                      n.options_from = e.target.value;
-                    } else {
-                      delete n.options_from;
-                      n.options = [{ value: "option-1", label: "Option 1" }];
-                    }
-                    onChange(n);
-                  }}
-                >
-                  {field.type !== "combobox" && <option value="">Options fixes (écrites ici)</option>}
-                  {Object.entries(slots ?? {}).map(([name, s]) => (
-                    <option key={name} value={name}>
-                      Emplacement « {s.label || name} » (lu par le formulaire)
-                    </option>
-                  ))}
-                </select>
-                {field.options_from && (
-                  <p className="hint">
-                    Le contrôle ne porte aucun appel : le formulaire qui l'utilise relie l'emplacement « {field.options_from} » à un service (sa propre
-                    connexion).
-                  </p>
-                )}
-              </div>
-            )}
+            {part &&
+              (field.type === "select" || field.type === "radio" || field.type === "combobox") &&
+              Object.keys(slots ?? {}).some((n) => slotKind(slots, n) === "list") && (
+                <div className="field">
+                  <label htmlFor="fp-from">Origine des options</label>
+                  <select
+                    id="fp-from"
+                    value={field.options_from ?? ""}
+                    onChange={(e) => {
+                      const n = { ...field };
+                      if (e.target.value) {
+                        delete n.options;
+                        n.options_from = e.target.value;
+                      } else {
+                        delete n.options_from;
+                        n.options = [{ value: "option-1", label: "Option 1" }];
+                      }
+                      onChange(n);
+                    }}
+                  >
+                    {field.type !== "combobox" && <option value="">Options fixes (écrites ici)</option>}
+                    {Object.entries(slots ?? {})
+                      .filter(([name]) => slotKind(slots, name) === "list")
+                      .map(([name, s]) => (
+                        <option key={name} value={name}>
+                          Emplacement « {s.label || name} » (lu par le formulaire)
+                        </option>
+                      ))}
+                  </select>
+                  {field.options_from && (
+                    <p className="hint">
+                      Le contrôle ne porte aucun appel : le formulaire qui l'utilise relie l'emplacement « {field.options_from} » à un service (sa propre
+                      connexion).
+                    </p>
+                  )}
+                </div>
+              )}
             {field.options_from ? null : !dynamic ? (
               <div className="field">
                 <label htmlFor="fp-opts">Une option par ligne : valeur | libellé</label>
