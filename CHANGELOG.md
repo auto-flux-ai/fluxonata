@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Coffre : les parametres de recherche sur les metadonnees sont des champs connus de l'etape**
+
+- Coffre : les parametres de recherche sur les metadonnees sont des champs connus de l'etape (plus d'avertissement champ ignore)
+
+## Modifications
+
 **Coffre : filtre sur les metadonnees KV v2, recherche recursive, operations metadata et check, erreurs distinctes, journal par appel**
 
 - Coffre : filtre sur les metadonnees KV v2, recherche recursive, operations metadata et check, erreurs Vault/Fluxonata distinctes, journal par appel

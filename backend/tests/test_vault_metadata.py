@@ -234,3 +234,23 @@ def test_each_call_is_audited_without_any_content(serveur, ws, world):
     external.forget()
     run_steps(ws, world, [vn()], slug="b")
     assert AuditEvent.objects.filter(action="vault.lookup").latest("pk").data["error"] == "VAULT_FORBIDDEN"
+
+
+def test_the_new_settings_are_known_fields_not_ignored_ones(serveur, ws):
+    n = vn(
+        metadata={"GW": "true"},
+        metadata_has=["zone"],
+        include_metadata=True,
+        recursive=True,
+        max_depth=3,
+        updated_before="2026-12-01",
+        updated_after="2026-01-01",
+    )
+    graph = {"inputs": {"type": "object", "required": [], "properties": {}}, "nodes": [n], "edges": [], "outputs": {}}
+    codes = [x["code"] for x in validate(graph, ws, "w")]
+    assert "unknown_field" not in codes
+    n2 = vn(metadata={"GW": "{{ inputs.inconnue }}"})
+    graph["nodes"] = [n2]
+    assert any(
+        x["level"] == "error" for x in validate(graph, ws, "w")
+    )  # les expressions du filtre sont vérifiées comme les autres
