@@ -15,13 +15,13 @@ import { PollsTab } from "./triggers/PollsTab";
 import { StreamsTab } from "./triggers/StreamsTab";
 import { FormsTab } from "./triggers/FormsTab";
 import { LaunchesTab } from "./triggers/LaunchesTab";
+import { SCHEDULE_FORM_ID, ScheduleForm } from "./triggers/ScheduleForm";
 import { errorText, useWsMutation, useWsQuery } from "../lib";
 import { HelpTip } from "../components/HelpTip";
 
 interface Sched { id: number; name: string; workflow: string; environment: string; cron: string; timezone: string; enabled: boolean; overlap_policy: string; missed_policy: string; next_run_at: string | null; last_note: string; next_runs: string[] }
 interface Hook { id: string; name: string; workflow: string; environment: string; enabled: boolean; url: string; provider: string; events: string[]; signing_secret?: { name: string; provider: string } | null }
 const PROVIDERS: [string, string][] = [["fluxonata", "Appel signé par la plateforme (HMAC)"], ["github", "GitHub"], ["gitlab", "GitLab"], ["jira", "Jira"], ["token", "Jeton porteur (Authorization: Bearer)"]];
-const PRESETS: [string, string][] = [["Toutes les heures", "0 * * * *"], ["Tous les jours à 08:00", "0 8 * * *"], ["Du lundi au vendredi à 09:00", "0 9 * * 1-5"], ["Toutes les 15 minutes", "*/15 * * * *"]];
 
 export function TriggersPage() {
   const { can, workspace } = useApp();
@@ -37,10 +37,8 @@ export function TriggersPage() {
   const [tab, setTab] = useState("sch");
   const [openS, setOpenS] = useState(Boolean(prefill));
   const [openH, setOpenH] = useState(false);
-  const [s, setS] = useState({ name: "", workflow: prefill, cron: "0 8 * * *", timezone: "Europe/Paris", environment: "test", inputs: "{}", overlap_policy: "skip", missed_policy: "skip" });
   const [h, setH] = useState({ name: "", workflow: "", environment: "test", provider: "fluxonata", events: "", secret: "" });
   const secretsList = useWsQuery<{ results: { name: string; provider: string }[] }>("secrets", "/secrets/", { enabled: can("manage_connections") });
-  const [inputErr, setInputErr] = useState("");
   const publishable = (wfs.data?.results ?? []).filter((w) => w.latest_version);
   const edit = can("publish");
   const [qs, setQs] = useState("");
@@ -96,22 +94,10 @@ export function TriggersPage() {
       {askS && <Confirm title="Supprimer cette planification ?" confirmLabel="Supprimer la planification" busy={delS.isPending} onCancel={() => setAskS(null)} onConfirm={() => { delS.mutate({ id: askS.id }); setAskS(null); }}><p>La planification <strong>{askS.name}</strong> ne lancera plus <strong>{askS.workflow}</strong>. Les exécutions déjà faites sont conservées.</p></Confirm>}
       {askH && <Confirm title="Supprimer ce webhook ?" confirmLabel="Supprimer le webhook" busy={delH.isPending} onCancel={() => setAskH(null)} onConfirm={() => { delH.mutate({ id: askH.id }); setAskH(null); }}><p>Le webhook <strong>{askH.name}</strong> n'acceptera plus d'appels : les systèmes qui l'utilisent recevront une erreur.</p></Confirm>}
       {edit && openS && (
-        <Overlay title="Nouvelle planification" description="Le workflow est lancé automatiquement selon l'expression cron."
+        <Overlay title="Nouvelle planification" description="Choisissez le workflow et quand il doit se lancer : la plateforme s'occupe du reste."
           onClose={() => setOpenS(false)}
-          footer={<><button type="button" onClick={() => setOpenS(false)}>Annuler</button><button type="submit" form="sched-form" className="primary">Créer la planification</button></>}>
-          <form id="sched-form" onSubmit={(e) => { e.preventDefault(); let inputs: unknown; try { inputs = JSON.parse(s.inputs); setInputErr(""); } catch { setInputErr("Les entrées ne sont pas du JSON valide."); return; } addS.mutate({ ...s, inputs }, { onSuccess: () => setOpenS(false) }); }}>
-          <div className="field"><label htmlFor="s-n">Nom</label><input id="s-n" value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} required /></div>
-          <div className="field"><label htmlFor="s-w">Workflow</label><select id="s-w" value={s.workflow} onChange={(e) => setS({ ...s, workflow: e.target.value })} required><option value="">Choisir…</option>{publishable.map((w) => <option key={w.slug} value={w.slug}>{w.name}</option>)}</select></div>
-          <div className="field"><label htmlFor="s-p">Fréquence prédéfinie</label><select id="s-p" value="" onChange={(e) => e.target.value && setS({ ...s, cron: e.target.value })}><option value="">Choisir un modèle…</option>{PRESETS.map(([l, c]) => <option key={c} value={c}>{l}</option>)}</select></div>
-          <div className="field"><label htmlFor="s-c">Expression cron (minute heure jour mois jour-de-semaine)</label><input id="s-c" className="mono" value={s.cron} onChange={(e) => setS({ ...s, cron: e.target.value })} required /></div>
-          <div className="field"><label htmlFor="s-t">Fuseau horaire</label><input id="s-t" value={s.timezone} onChange={(e) => setS({ ...s, timezone: e.target.value })} required /></div>
-          <div className="field"><label htmlFor="s-e">Environnement</label><select id="s-e" value={s.environment} onChange={(e) => setS({ ...s, environment: e.target.value })}><option value="test">Recette</option><option value="prod">Production</option></select></div>
-          <div className="field"><label htmlFor="s-i">Entrées du workflow (JSON)</label><input id="s-i" className="mono" value={s.inputs} onChange={(e) => setS({ ...s, inputs: e.target.value })} /></div>
-          <div className="field"><label htmlFor="s-o">Si l'exécution précédente tourne encore</label><select id="s-o" value={s.overlap_policy} onChange={(e) => setS({ ...s, overlap_policy: e.target.value })}><option value="skip">Ignorer cette occurrence</option><option value="allow">Lancer quand même</option></select></div>
-          <div className="field"><label htmlFor="s-m">Occurrences manquées (service arrêté)</label><select id="s-m" value={s.missed_policy} onChange={(e) => setS({ ...s, missed_policy: e.target.value })}><option value="skip">Les ignorer</option><option value="run_once">Rattraper une seule fois</option></select></div>
-            {inputErr && <p role="alert" className="field-error">Erreur : {inputErr}</p>}
-            {addS.error && <p role="alert" className="field-error">Erreur : {errorText(addS.error)}</p>}
-          </form>
+          footer={<><button type="button" onClick={() => setOpenS(false)}>Annuler</button><button type="submit" form={SCHEDULE_FORM_ID} className="primary" disabled={addS.isPending}>Créer la planification</button></>}>
+          <ScheduleForm workflows={publishable} initialWorkflow={prefill} error={addS.error} onSubmit={(p) => addS.mutate({ ...p }, { onSuccess: () => setOpenS(false) })} />
         </Overlay>
       )}
       {edit && openH && (

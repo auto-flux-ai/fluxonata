@@ -2,6 +2,12 @@
 
 Changements notables de Fluxonata, du plus récent au plus ancien.
 
+## v0.38.7
+
+**Planifications : formulaire en clair (frequence, jours, heure, fuseau, prochains lancements, champs d'entree du workflow)**
+
+- Planifications : formulaire en clair (frequence, jours, heure, fuseau, phrase et prochains lancements, champs d'entree du workflow) au lieu de l'expression cron et du JSON
+
 ## v0.38.6
 
 **Lancements programmes : le lien Voir l'execution ouvre la page de l'execution du workflow**
