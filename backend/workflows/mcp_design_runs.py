@@ -266,7 +266,7 @@ def _run_or_child(ws, user, pk):
 FINISHED = ("succeeded", "failed", "cancelled")
 # Date du dernier changement du contrat des outils de conception (noms, paramètres, réponses) : `get_autonomy` la donne, pour qu'un assistant sache si le serveur
 # qu'il interroge est à jour (la version de l'image n'est renseignée que si elle a été donnée à la construction). À mettre à jour à chaque changement de contrat.
-DESIGN_CONTRACT = "2026-12-02.2"
+DESIGN_CONTRACT = "2026-12-02.4"
 
 
 def _progress(step: StepRun) -> dict:

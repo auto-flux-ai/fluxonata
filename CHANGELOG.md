@@ -2,6 +2,12 @@
 
 Changements notables de Fluxonata, du plus récent au plus ancien.
 
+## v0.38.5
+
+**Requete HTTP : connexion calculee et taille de reponse reglable ; Cache : choix du workflow en lecture, ecriture et suppression**
+
+- Requete HTTP : connexion calculee et taille de reponse reglable ; Cache : choix du workflow en lecture, ecriture et suppression, heritage de la duree de vie et du caractere sensible
+
 ## v0.38.4
 
 **MCP : parcours guides, flux RSS / Atom, HTTP sans authentification**

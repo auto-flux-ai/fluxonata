@@ -830,7 +830,7 @@ _KNOWN_KEYS = _COMMON_KEYS | set(
     "merge_mode left_by right_by count skip fields aggregates pagination resume form title instructions sections allow_self_approval "
     "workflow items item_input max_iterations concurrency provider prompt skill skill_version output_schema connections "
     "playbook roles required_tags auth idempotent language script bindings outputs timeout_seconds code message "
-    "vault mount prefix contains version keys max_entries url item_filter max_items only_matching form intro prefill allow_back".split()
+    "max_response_kb inherit_settings vault mount prefix contains version keys max_entries url item_filter max_items only_matching form intro prefill allow_back".split()
 )
 # steps whose fields are few and documented: the other kinds' fields (« body » of an HTTP call…) are flagged there too
 _STRICT_KEYS = {
@@ -962,6 +962,10 @@ def _http_connection_issues(n: dict, workspace, issues: list) -> None:
         issues.append(
             issue(nid, "missing_connection", "Choisissez la connexion (type « Service HTTP ») utilisée par la requête.")
         )
+    elif (
+        "{{" in cname
+    ):  # nom calculé à l'exécution : vérifié alors (expression contrôlée plus bas, existence au lancement)
+        return
     elif not Connection.objects.filter(workspace=workspace, name=cname, kind__in=HTTP_CONNECTION_KINDS).exists():
         issues.append(issue(nid, "unknown_connection", f"Connexion « Service HTTP » introuvable : {cname}."))
 
@@ -986,6 +990,9 @@ def _http_options_issues(n: dict, issues: list) -> None:
     t = n.get("timeout_seconds")
     if t is not None and (not isinstance(t, int) or not 1 <= t <= 60):
         issues.append(issue(nid, "bad_http", "Délai de la requête : entre 1 et 60 secondes."))
+    kb = n.get("max_response_kb")
+    if kb is not None and (isinstance(kb, bool) or not isinstance(kb, int) or not 1 <= kb <= 8192):
+        issues.append(issue(nid, "bad_http", "Taille maximale de la réponse : entre 1 et 8192 Ko."))
     if n.get("mode", "test") not in ("test", "reel"):
         issues.append(issue(nid, "bad_http", "Mode : « test » (simulation) ou « reel »."))
     if n.get("mode", "test") == "test":
@@ -1330,6 +1337,8 @@ def _validate_cache_options(n: dict, issues: list) -> None:
         )
     if n.get("rebuild_inputs") not in (None, "") and not isinstance(n.get("rebuild_inputs"), dict):
         issues.append(issue(nid, "bad_cache", "« rebuild_inputs » : un objet (les entrées du workflow producteur)."))
+    if n.get("inherit_settings") not in (None, True, False):
+        issues.append(issue(nid, "bad_cache", "« inherit_settings » : vrai ou faux."))
     if n.get("sensitive") not in (None, True, False):
         issues.append(issue(nid, "bad_cache", "« sensitive » : vrai ou faux."))
 
@@ -1339,8 +1348,11 @@ def _validate_cache(n: dict, issues: list) -> None:
     if op not in cache_spec.OPERATIONS:
         issues.append(issue(nid, "bad_cache", "Choisissez l'opération du cache (lire, écrire ou supprimer)."))
         return
-    key = n.get("key")
-    if not isinstance(key, str) or not key.strip():
+    key, chosen = n.get("key"), n.get("workflow")
+    if chosen not in (None, ""):  # la clé de publication du workflow remplace celle de l'étape
+        if not isinstance(chosen, str) or len(chosen) > 80:
+            issues.append(issue(nid, "bad_cache", "« workflow » : le nom (slug) du workflow dont on utilise le cache."))
+    elif not isinstance(key, str) or not key.strip():
         issues.append(issue(nid, "bad_cache", "Indiquez la clé du cache (ex. inventaire-serveurs)."))
     elif "{{" not in key and not cache_spec.KEY_RE.match(key):
         issues.append(issue(nid, "bad_cache", "Clé invalide : 1 à 120 caractères (lettres, chiffres, . _ : / -)."))
@@ -1488,8 +1500,29 @@ def _cfg_file(s: _Scan, n: dict) -> None:
     s.out_types[n["id"]] = file_spec.STATIC_OUTPUTS
 
 
+def _cache_workflow_issues(s: _Scan, n: dict) -> None:
+    slug = n.get("workflow")
+    if not isinstance(slug, str) or not slug or "{{" in slug:
+        return
+    from .models import Workflow
+
+    wf = Workflow.objects.filter(workspace=s.workspace, slug=slug).first()
+    if wf is None:
+        s.issues.append(issue(n["id"], "unknown_workflow", f"Workflow introuvable : {slug}."))
+    elif not wf.cache_key:
+        s.issues.append(
+            issue(
+                n["id"],
+                "bad_cache",
+                f"Le workflow « {slug} » ne publie pas son résultat dans le cache (réglage « Publier le résultat dans le cache »).",
+                level="warning",
+            )
+        )
+
+
 def _cfg_cache(s: _Scan, n: dict) -> None:
     _validate_cache(n, s.issues)
+    _cache_workflow_issues(s, n)
     s.check(n["id"], _node_expressions(n))
     s.out_types[n["id"]] = cache_spec.STATIC_OUTPUTS.get(str(n.get("operation")), {})
 
@@ -1552,7 +1585,9 @@ _EXPRESSIONS_BEFORE_INPUTS = {
 }
 _EXPRESSIONS_AFTER_INPUTS = {
     "transform": _transform_sources,
-    "cache": lambda n: template_expressions([n.get("key", ""), n.get("value", ""), n.get("rebuild_inputs") or {}]),
+    "cache": lambda n: template_expressions(
+        [n.get("key", ""), n.get("workflow", ""), n.get("value", ""), n.get("rebuild_inputs") or {}]
+    ),
     "schedule": lambda n: template_expressions([n.get("at", ""), n.get("inputs") or {}]),
     "model": lambda n: template_expressions([n.get("markdown", ""), n.get("title", "")]),
     "file": lambda n: template_expressions(
@@ -1582,7 +1617,7 @@ _EXPRESSIONS_AFTER_INPUTS = {
     "sql": _tp("params"),
     "http": lambda n: [
         e
-        for key in ("path", "query", "headers", "body", "params", "files")
+        for key in ("connection", "path", "query", "headers", "body", "params", "files")
         for e in template_expressions(n.get(key) or "")
     ],
     "ask": lambda n: template_expressions([n.get("title", ""), n.get("intro", ""), n.get("prefill") or {}]),

@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { CacheConfig } from "./CacheConfig";
 import type { GraphNode } from "./types";
 
+vi.mock("../lib", () => ({
+  useWsQuery: () => ({ data: { results: [{ slug: "inventaire", name: "Inventaire", cache_key: "inv-serveurs" }, { slug: "autre", name: "Autre", cache_key: "" }] } }),
+}));
+
 const base: GraphNode = { id: "c", type: "cache", name: "Cache", operation: "read", key: "inv" };
 const setup = (node: Partial<GraphNode> = {}) => {
   const onUpdate = vi.fn();
@@ -92,5 +96,38 @@ describe("CacheConfig", () => {
   it("lecture : pas de case « Valeur sensible »", () => {
     setup();
     expect(screen.queryByLabelText("Valeur sensible")).toBeNull();
+  });
+
+  it("lecture : choisir le workflow remplace la clé ; seuls les workflows qui publient sont proposés", () => {
+    const onUpdate = setup();
+    const select = screen.getByLabelText("Cache du workflow") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(["", "inventaire"]);
+    fireEvent.change(select, { target: { value: "inventaire" } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ workflow: "inventaire" });
+  });
+
+  it("un workflow choisi masque la clé", () => {
+    setup({ workflow: "inventaire" });
+    expect(screen.queryByLabelText("Clé")).toBeNull();
+  });
+
+  it("écriture : le choix du workflow est proposé et remplace la clé", () => {
+    const onUpdate = setup({ operation: "write" });
+    fireEvent.change(screen.getByLabelText("Cache du workflow"), { target: { value: "inventaire" } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ workflow: "inventaire" });
+    expect(screen.getByLabelText("Clé")).toBeTruthy();
+  });
+
+  it("écriture vers un workflow : l'héritage des réglages est coché, se coupe et n'apparaît pas sans workflow", () => {
+    const onUpdate = setup({ operation: "write", workflow: "inventaire" });
+    const box = screen.getByLabelText(/Reprendre les réglages du workflow/) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(onUpdate).toHaveBeenLastCalledWith({ inherit_settings: false });
+  });
+
+  it("sans workflow choisi, pas d'option d'héritage", () => {
+    setup({ operation: "write" });
+    expect(screen.queryByLabelText(/Reprendre les réglages du workflow/)).toBeNull();
   });
 });

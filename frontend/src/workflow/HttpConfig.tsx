@@ -220,10 +220,13 @@ function IntegrationConfig({
 }
 
 /** `open` : l'étape « sans authentification » : une adresse écrite dans l'étape, aucune connexion, rien n'est ajouté à la requête. */
+const EXPR = "__expr__";
+
 export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; onUpdate: (patch: Partial<GraphNode>) => void; open?: boolean }) {
   const integrations = useWsQuery<{ results: Integration[] }>("integrations", "/integrations/");
   const conns = useWsQuery<{ results: Conn[] }>("connections", "/connections/");
   const http = (conns.data?.results ?? []).filter((c) => ["http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4"].includes(c.kind));
+  const computed = typeof node.connection === "string" && node.connection.includes("{{");
   const current = http.find((c) => c.name === node.connection);
   const integ = !open && node.integration ? integrations.data?.results.find((i) => i.slug === node.integration) : undefined;
   if (integ) return <IntegrationConfig node={node} onUpdate={onUpdate} integ={integ} conns={http} />;
@@ -248,14 +251,26 @@ export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; 
               : "L'adresse et le jeton viennent de la connexion (menu Connexions, type « Service HTTP ») : le workflow ne peut pas viser un autre hôte."}
           </HelpTip>
           <label htmlFor="http-conn">Connexion (service HTTP)</label>
-          <select id="http-conn" value={node.connection ?? ""} onChange={(e) => onUpdate({ connection: e.target.value })}>
+          <select
+            id="http-conn"
+            value={computed ? EXPR : (node.connection ?? "")}
+            onChange={(e) => onUpdate({ connection: e.target.value === EXPR ? "{{ inputs.connexion }}" : e.target.value })}
+          >
             <option value="">Choisir…</option>
             {http.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.label || c.name}
               </option>
             ))}
+            <option value={EXPR}>Variable (expression)…</option>
           </select>
+          {computed && (
+            <>
+              <label htmlFor="http-conn-expr">Nom de la connexion (expression)</label>
+              <input id="http-conn-expr" value={node.connection ?? ""} placeholder="{{ inputs.connexion }}" onChange={(e) => onUpdate({ connection: e.target.value })} />
+              <HelpTip>Le nom est calculé au lancement, ex. <code>{"{{ inputs.connexion }}"}</code>. La connexion doit exister dans cet espace et cet environnement (type « Service HTTP »).</HelpTip>
+            </>
+          )}
         </div>
       )}
       <div className="field">
@@ -447,6 +462,18 @@ export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; 
           value={node.timeout_seconds ?? 15}
           onChange={(e) => onUpdate({ timeout_seconds: Number(e.target.value) })}
         />
+      </div>
+      <div className="field">
+        <label htmlFor="http-maxkb">Taille maximale de la réponse (Ko, 1 à 8192)</label>
+        <input
+          id="http-maxkb"
+          type="number"
+          min={1}
+          max={8192}
+          value={node.max_response_kb ?? 256}
+          onChange={(e) => onUpdate({ max_response_kb: Number(e.target.value) })}
+        />
+        <HelpTip>Au-delà, la réponse est coupée et la sortie porte <code>truncated: true</code>. Pour un gros contenu, utilisez plutôt « Enregistrer la réponse comme fichier ».</HelpTip>
       </div>
       <div className="field field-inline">
         <input id="http-fail" type="checkbox" checked={node.fail_on_status !== false} onChange={(e) => onUpdate({ fail_on_status: e.target.checked })} />

@@ -752,7 +752,7 @@ def _rebuild_cache(run, node, sr, ctx, key):
             build = step_cache.join_or_claim(run, key)
             joined = build is not None
             if not joined:
-                slug = step_cache.producer_slug(run, key)
+                slug = step_cache.producer_slug(run, key, step_cache.workflow_slug(node, ctx))
                 inputs = resolve(node.get("rebuild_inputs") or {}, ctx)
                 _start_child(run, {"workflow": slug, "version": "latest"}, sr, ctx, inputs, 0)
                 build = sr.child_runs.get()

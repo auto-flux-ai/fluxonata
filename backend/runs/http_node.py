@@ -142,14 +142,37 @@ def _request_body(fields: dict, clean: dict) -> tuple[str | None, str | None, di
     return raw, None, None
 
 
+MAX_RESPONSE_CAP = 8 * 1024 * 1024  # plafond de « max_response_kb » : la réponse est gardée dans la sortie de l'étape
+
+
+def _max_response(node: dict) -> int:
+    """Taille maximale lue de la réponse : celle de l'étape (en Ko, plafonnée) ou la valeur par défaut."""
+    kb = node.get("max_response_kb")
+    if isinstance(kb, int) and not isinstance(kb, bool) and kb >= 1:
+        return min(kb * 1024, MAX_RESPONSE_CAP)
+    return MAX_RESPONSE
+
+
+def _connection_name(node: dict, resolve, ctx: dict) -> str:
+    """Le nom de la connexion, éventuellement une expression (« {{ inputs.connexion }} ») résolue à l'exécution."""
+    raw = node.get("connection", "")
+    if isinstance(raw, str) and "{{" in raw:
+        raw = resolve(raw, ctx)
+    name = str(raw if raw is not None else "").strip()
+    if len(name) > 120:
+        raise HttpStepError("HTTP_CONFIG", "Nom de connexion trop long.")
+    return name
+
+
 def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dict:
     """Template resolution + checks. Returns the job spec (no secret in it). Raises HttpStepError."""
-    conn = find_connection(workspace_id, environment_id, node.get("connection", ""))
+    cname = _connection_name(node, resolve, ctx)
+    conn = find_connection(workspace_id, environment_id, cname)
     base = str((conn.config or {}).get("base_url", "")).rstrip("/") if conn else ""
     if conn is None or not base:
         raise HttpStepError(
             "CONNECTION_MISSING",
-            f"Connexion « {node.get('connection', '')} » introuvable pour cet environnement (type « Service HTTP »).",
+            f"Connexion « {cname} » introuvable pour cet environnement (type « Service HTTP »).",
             "Créez la connexion dans Connexions, avec son adresse de base.",
         )
     fields = _fields(node, resolve, ctx)
@@ -168,6 +191,7 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
         "sample": fields.get("sample"),
         "retry": _retry(node.get("retry")),
         "mode": "reel" if node.get("mode") == "reel" else "test",
+        "max_bytes": _max_response(node),
         "connection": conn.name,
         "method": method,
         "url": url,

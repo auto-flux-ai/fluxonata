@@ -163,6 +163,9 @@ export interface GraphNode {
   bindings?: Record<string, unknown>;
   outputs?: ScriptOutput[];
   timeout_seconds?: number;
+  max_response_kb?: number;
+  /** Cache, écriture vers le cache d'un workflow : faux = ne pas reprendre sa durée de vie ni son caractère sensible (vrai par défaut). */
+  inherit_settings?: boolean;
   code?: string;
   message?: string;
 }

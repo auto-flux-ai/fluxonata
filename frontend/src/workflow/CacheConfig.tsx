@@ -1,3 +1,5 @@
+import { useWsQuery } from "../lib";
+import type { WorkflowSummary } from "../api";
 import type { GraphNode } from "./types";
 import { HelpTip } from "../components/HelpTip";
 import { TtlField } from "./TtlField";
@@ -20,6 +22,9 @@ const toNumber = (text: string): number | string => (text.trim() === "" ? "" : /
 /** Lire, écrire ou supprimer une valeur du cache nommé de l'espace (par environnement) : le moyen de passer un résultat d'un workflow à un autre. */
 export function CacheConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (patch: Partial<GraphNode>) => void }) {
   const op = node.operation ?? "read";
+  const wfs = useWsQuery<{ results: WorkflowSummary[] }>("workflows", "/workflows/");
+  const publishers = (wfs.data?.results ?? []).filter((w) => w.cache_key);
+  const byWorkflow = !!node.workflow;
   return (
     <>
       <div className="field">
@@ -32,12 +37,30 @@ export function CacheConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (pa
       </div>
       <div className="field">
         <HelpTip>
-          Un nom stable partagé par les workflows de l'espace (1 à 120 caractères : lettres, chiffres, . _ : / -). Le cache est séparé par environnement : un
-          test n'alimente pas la production. Une expression est permise, ex. <code>inventaire:{"{{ inputs.site }}"}</code>.
+          Choisissez un workflow qui publie son résultat dans le cache (réglage « Publier le résultat dans le cache ») : l'étape utilise sa clé (en écriture, elle remplace sa valeur), et « Reconstruire »
+          lance ce workflow. Sans choix, indiquez la clé à la main.
         </HelpTip>
-        <label htmlFor="ca-key">Clé</label>
-        <input id="ca-key" value={node.key ?? ""} placeholder="inventaire-serveurs" onChange={(e) => onUpdate({ key: e.target.value })} />
+        <label htmlFor="ca-wf">Cache du workflow</label>
+        <select id="ca-wf" value={node.workflow ?? ""} onChange={(e) => onUpdate({ workflow: e.target.value || undefined })}>
+          <option value="">Une clé que j'indique</option>
+          {node.workflow && !publishers.some((w) => w.slug === node.workflow) && <option value={node.workflow}>{node.workflow}</option>}
+          {publishers.map((w) => (
+            <option key={w.slug} value={w.slug}>
+              {w.name} ({w.cache_key})
+            </option>
+          ))}
+        </select>
       </div>
+      {!byWorkflow && (
+        <div className="field">
+          <HelpTip>
+            Un nom stable partagé par les workflows de l'espace (1 à 120 caractères : lettres, chiffres, . _ : / -). Le cache est séparé par environnement : un
+            test n'alimente pas la production. Une expression est permise, ex. <code>inventaire:{"{{ inputs.site }}"}</code>.
+          </HelpTip>
+          <label htmlFor="ca-key">Clé</label>
+          <input id="ca-key" value={node.key ?? ""} placeholder="inventaire-serveurs" onChange={(e) => onUpdate({ key: e.target.value })} />
+        </div>
+      )}
       {op === "write" && (
         <div className="field">
           <HelpTip>
@@ -46,6 +69,16 @@ export function CacheConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (pa
           </HelpTip>
           <label htmlFor="ca-value">Valeur à écrire</label>
           <textarea id="ca-value" rows={4} value={asText(node.value)} onChange={(e) => onUpdate({ value: parseValue(e.target.value) })} />
+        </div>
+      )}
+      {op === "write" && byWorkflow && (
+        <div className="field field-inline">
+          <HelpTip>
+            Par défaut, la valeur écrite reprend la durée de vie et le caractère sensible réglés sur le workflow choisi. Une durée saisie ci-dessous la remplace ;
+            décochez pour ne rien reprendre (sans durée : illimitée).
+          </HelpTip>
+          <input id="ca-inherit" type="checkbox" checked={node.inherit_settings !== false} onChange={(e) => onUpdate({ inherit_settings: e.target.checked ? undefined : false })} />
+          <label htmlFor="ca-inherit">Reprendre les réglages du workflow (durée de vie, valeur sensible)</label>
         </div>
       )}
       {op === "write" && (

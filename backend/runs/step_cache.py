@@ -36,7 +36,42 @@ class CacheStepError(Exception):
         self.code, self.message, self.next_step = code, message, next_step
 
 
-def _key(node, ctx) -> str:
+def workflow_slug(node, ctx) -> str:
+    """Le workflow choisi par l'étape (champ « workflow », expression permise), ou « » quand l'étape donne une clé."""
+    raw = node.get("workflow")
+    if raw in (None, ""):
+        return ""
+    try:
+        slug = resolve(raw, ctx)
+    except ExpressionError as exc:
+        raise CacheStepError("CACHE_WORKFLOW", str(exc)) from None
+    return slug.strip() if isinstance(slug, str) else ""
+
+
+def _workflow_of(run, slug):
+    """Le workflow qui publie son résultat dans le cache (réglage « Publier le résultat dans le cache »)."""
+    from workflows.models import Workflow
+
+    wf = Workflow.objects.filter(workspace=run.workspace, slug=slug).first()
+    if wf is None:
+        raise CacheStepError(
+            "CACHE_WORKFLOW",
+            f"Le workflow « {slug} » est introuvable dans cet espace.",
+            "Choisissez un workflow existant.",
+        )
+    if not wf.cache_key:
+        raise CacheStepError(
+            "CACHE_NO_PRODUCER",
+            f"Le workflow « {slug} » ne publie pas son résultat dans le cache.",
+            "Activez « Publier le résultat dans le cache » sur ce workflow, ou indiquez une clé.",
+        )
+    return wf
+
+
+def _key(node, ctx, run=None) -> str:
+    slug = workflow_slug(node, ctx) if run is not None else ""
+    if slug:  # le cache de ce workflow : sa clé de publication
+        return _workflow_of(run, slug).cache_key
     try:
         key = resolve(node.get("key", ""), ctx)
     except ExpressionError as exc:
@@ -84,7 +119,7 @@ def _found(entry, key) -> dict:
 
 
 def _read(run, node, ctx) -> dict:
-    key, max_age = _key(node, ctx), _int_option(node, "max_age_seconds", 1, MAX_TTL_SECONDS)
+    key, max_age = _key(node, ctx, run), _int_option(node, "max_age_seconds", 1, MAX_TTL_SECONDS)
     entry = _fresh_entry(run, key, max_age)
     if entry is not None:
         return _found(entry, key)
@@ -100,8 +135,10 @@ def _read(run, node, ctx) -> dict:
     return {"found": False, "value": None, "version": 0, "age_seconds": None, "key": key, "rebuilt": False}
 
 
-def producer_slug(run, key) -> str:
-    """Le workflow de l'espace dont le réglage « publier le résultat » porte cette clé (un seul, publié)."""
+def producer_slug(run, key, chosen: str = "") -> str:
+    """Le workflow de l'espace dont le réglage « publier le résultat » porte cette clé (un seul, publié) ; `chosen` : celui que l'étape désigne."""
+    if chosen:
+        return chosen
     from workflows.models import Workflow
 
     slugs = list(
@@ -218,14 +255,21 @@ def store(run, key: str, value, ttl: int | None, sensitive: bool = False) -> dic
 
 
 def _write(run, node, ctx) -> dict:
-    key, ttl = _key(node, ctx), _int_option(node, "ttl_seconds", 1, MAX_TTL_SECONDS)
+    key, ttl = _key(node, ctx, run), _int_option(node, "ttl_seconds", 1, MAX_TTL_SECONDS)
+    sensitive = node.get("sensitive") is True
+    slug = workflow_slug(node, ctx)
+    if slug and node.get("inherit_settings") is not False:
+        # le réglage du workflow choisi s'applique, sauf là où l'étape dit autre chose (durée) ou le renforce (valeur sensible)
+        wf = _workflow_of(run, slug)
+        ttl = ttl or wf.cache_ttl_seconds
+        sensitive = sensitive or bool(wf.cache_sensitive)
     if "value" not in node:
         raise CacheStepError("CACHE_VALUE", "Indiquez la valeur à écrire dans le cache.")
     try:
         value = resolve(node["value"], ctx)
     except ExpressionError as exc:
         raise CacheStepError("CACHE_VALUE", f"Valeur impossible à enregistrer : {exc}") from None
-    return store(run, key, value, ttl, node.get("sensitive") is True)
+    return store(run, key, value, ttl, sensitive)
 
 
 def publish_run_result(run) -> str | None:
@@ -260,7 +304,7 @@ def _upsert(run, key, fields, now) -> int:
 
 
 def _delete(run, node, ctx) -> dict:
-    key = _key(node, ctx)
+    key = _key(node, ctx, run)
     count, _ = CacheEntry.objects.filter(workspace=run.workspace, environment=run.environment, key=key).delete()
     return {"deleted": count > 0, "key": key}
 
