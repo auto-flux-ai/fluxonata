@@ -154,9 +154,8 @@ export function App() {
   const catalogOnly = workspace.permissions.includes("catalog") && !workspace.permissions.includes("view");
   const items: [string, string][] = catalogOnly ? [["/catalog", "Catalogue"], ["/executions", "Mes exécutions"]] : [["/home", "Accueil"], ["/catalog", "Catalogue"], ["/workflows", "Workflows"], ["/library", "Bibliothèques"], ["/connections", "Connexions"], ["/triggers", "Déclencheurs"], ["/executions", "Mes exécutions"], ["/ops", "Exploitation"], ["/approvals", "Approbations"]];
   if (workspace.permissions.includes("administer")) items.push(["/admin", "Administration"]);
-  if (me.is_platform_admin) items.push(["/platform", "Plate-forme"]);
   // The menu by intention: use · design · connect · supervise (the entries a person may not reach are simply absent)
-  const INTENTS: [string, string[]][] = catalogOnly ? [["", items.map(([to]) => to)]] : [["Utiliser", ["/home", "/catalog", "/executions", "/approvals"]], ["Concevoir", ["/workflows", "/library", "/triggers"]], ["Intégrer", ["/connections"]], ["Superviser", ["/ops", "/admin", "/platform"]]];
+  const INTENTS: [string, string[]][] = catalogOnly ? [["", items.map(([to]) => to)]] : [["Utiliser", ["/home", "/catalog", "/executions", "/approvals"]], ["Concevoir", ["/workflows", "/library", "/triggers"]], ["Intégrer", ["/connections"]], ["Superviser", ["/ops", "/admin"]]];
   const extEntries = extensions.flatMap((e) => e.menu.map((m): [string, string, string] => [extensionPath(e.id, m.path), m.label, m.group]));
   const groups = INTENTS.map(([title, tos]) => ({
     title,
@@ -215,7 +214,7 @@ export function App() {
       <div className={`shell-body${collapsed ? " shell-collapsed" : ""}`}>
         <nav id="sidebar" aria-label={t("nav.main")} className={`sidebar${menuOpen ? " open" : ""}`}>
           {phone && <div className="drawer-ctx">{ctxFields}<button type="button" onClick={logout}>{t("nav.logout")}</button></div>}
-          <ul>{groups.map((g) => (
+          <ul className="nav-primary">{groups.map((g) => (
             <li key={g.title || "all"} className="nav-group">
               {g.title && <span className="nav-head">{g.title}</span>}
               <ul>{g.entries.map(([to, label]) => (
@@ -232,6 +231,14 @@ export function App() {
             </li>))}</ul>
             </li>
           ))}</ul>
+          {me.is_platform_admin && (
+            <ul className="nav-settings">
+              <li className="nav-group">
+                <span className="nav-head">Paramètres</span>
+                <ul><li><NavLink to="/platform" title={collapsed ? "Plate-forme" : undefined}><NavIcon to="/platform" /><span className="nav-label">Plate-forme</span></NavLink></li></ul>
+              </li>
+            </ul>
+          )}
         </nav>
         <main id="main" tabIndex={-1}>
           <LazyBoundary>

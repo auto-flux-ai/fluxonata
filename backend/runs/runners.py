@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
-from .runtime_config import WORKERS_DIR, settings
+from .runtime_config import BACKEND_DIR, WORKERS_DIR, settings
 
 CANCEL_GRACE_SECONDS = 3
 # Egress policies -> docker network. "none": no network at all. "test-service": internal network with only the
@@ -43,6 +43,7 @@ class _Runtime(TypedDict):
     cmd: list[str]
     local: list[str]
     support: NotRequired[list[str]]  # extra files or folders copied next to the harness (e.g. Ansible callback plugins)
+    backend_support: NotRequired[list[str]]  # modules copied from backend/ while preserving their package path
     memory_floor_mb: NotRequired[int]  # a runtime whose tooling cannot run in the default 128 MB
     tmpfs_mb: NotRequired[int]
 
@@ -86,6 +87,17 @@ RUNTIMES: dict[str, _Runtime] = {
         "memory_floor_mb": 256,
         "tmpfs_mb": 64,
     },
+    "ssh": {
+        "file": "ssh.json",
+        "harness": "ssh/harness.py",
+        "image": "ORCH_ANSIBLE_IMAGE",
+        "cmd": ["python", "-I", "/work/harness.py"],
+        "local": [sys.executable, "-I"],
+        "support": ["ssh/runtime/core"],
+        "backend_support": ["runs/__init__.py", "runs/ssh_core.py", "runs/ssh_shell.py"],
+        "memory_floor_mb": 128,
+        "tmpfs_mb": 32,
+    },
     "shell": {
         "file": "action.sh",
         "harness": None,
@@ -128,6 +140,10 @@ def _prepare(version, inputs) -> Path:
         shutil.copy(WORKERS_DIR / spec["harness"], workdir / Path(spec["harness"]).name)
     for extra in spec.get("support", []):
         shutil.copytree(WORKERS_DIR / extra, workdir / Path(extra).name, ignore=shutil.ignore_patterns("__pycache__"))
+    for rel in spec.get("backend_support", []):
+        source, target = BACKEND_DIR / rel, workdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
     _write_support_files(workdir, getattr(version, "support_files", None) or {})
     workdir.chmod(0o755)
     for f in workdir.rglob("*"):
@@ -197,6 +213,7 @@ def _parse(stdout: bytes, stderr: bytes, code: int | None, shell: bool = False) 
     err = envelope.get("error") or {}
     return RunOutcome(
         False,
+        result=envelope.get("result"),
         error={"code": err.get("code", "ACTION_ERROR"), "message": err.get("message", "Erreur")},
         logs=logs,
         exit_code=code,

@@ -6,7 +6,7 @@
 #   agent-ctl.sh rotate            nouveau jeton (entrée standard) : remplace le fichier puis recrée l'agent
 #   agent-ctl.sh update            reconstruit l'image de l'agent puis le recrée
 #   agent-ctl.sh revoke            arrête l'agent et supprime le jeton de cette machine (la révocation côté plate-forme : supprimer le runner dans l'interface)
-#   agent-ctl.sh targets-network  crée le réseau Docker des playbooks Ansible (ORCH_ANSIBLE_NETWORK, sous-réseau ANSIBLE_TARGETS_SUBNET facultatif) ; sans effet s'il existe
+#   agent-ctl.sh targets-network  crée le réseau Docker des cibles Ansible et SSH (ORCH_ANSIBLE_NETWORK, sous-réseau ANSIBLE_TARGETS_SUBNET facultatif) ; sans effet s'il existe
 #   agent-ctl.sh clean             arrête l'agent, supprime ses conteneurs d'action et ses répertoires de travail
 set -euo pipefail
 cd "$(dirname "$0")"

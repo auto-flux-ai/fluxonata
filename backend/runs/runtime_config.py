@@ -53,3 +53,8 @@ WORKERS_DIR = (
     if os.environ.get("ORCH_WORKERS_DIR")
     else Path(__file__).resolve().parents[2] / "workers"
 )
+BACKEND_DIR = (
+    Path(os.environ.get("ORCH_BACKEND_DIR", ""))
+    if os.environ.get("ORCH_BACKEND_DIR")
+    else Path(__file__).resolve().parents[1]
+)

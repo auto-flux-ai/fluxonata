@@ -16,9 +16,11 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from audit.models import record
+from vault.external import ExternalVaultError
 from vault.injection import InjectionError, resolve_env
 
-from . import services
+from . import services, ssh_node
 from .finalize import finalize_attempt
 from .inventory_inputs import InventoryError, effective_inputs, effective_support_files
 from .models import Execution, Runner
@@ -139,8 +141,20 @@ def _claim_one(runner: Runner) -> dict | None:
             return None
         execution, attempt = claimed
         try:
-            env, to_mask = resolve_env(execution, execution.action_version)  # decrypted here, handed to THIS job only
-        except InjectionError as exc:
+            if execution.action_version.runtime == "ssh":
+                inputs, env, to_mask = ssh_node.runner_material(
+                    execution.inputs, execution.workspace, execution.environment_id
+                )
+                support = {}
+            else:
+                env, to_mask = resolve_env(
+                    execution, execution.action_version
+                )  # decrypted here, handed to THIS job only
+                support = effective_support_files(execution)  # rôles Ansible figés de la version d'action
+                inputs = effective_inputs(
+                    execution
+                )  # `inventory_ref` -> rendered inventory, resolved here by the platform
+        except (InjectionError, ExternalVaultError, ssh_node.SshStepError) as exc:
             services.complete_attempt(
                 execution.id,
                 attempt,
@@ -152,11 +166,6 @@ def _claim_one(runner: Runner) -> dict | None:
                 },
             )
             continue  # that job is over; look for the next one
-        try:
-            support = effective_support_files(execution)  # rôles Ansible figés de la version d'action
-            inputs = effective_inputs(
-                execution
-            )  # `inventory_ref` -> the rendered inventory, resolved here by the platform (never by the runner)
         except InventoryError as exc:
             services.complete_attempt(
                 execution.id,
@@ -315,7 +324,7 @@ class JobCompleteView(RunnerView):
             exit_code=d["exit_code"],
             cancelled=d["cancelled"],
         )
-        if outcome.ok and len(json.dumps(outcome.result)) > settings.ORCH_MAX_RESULT_BYTES:
+        if outcome.result is not None and len(json.dumps(outcome.result)) > settings.ORCH_MAX_RESULT_BYTES:
             outcome = RunOutcome(
                 False,
                 error={"code": "RESULT_TOO_LARGE", "message": "Le résultat dépasse la taille autorisée."},
@@ -331,6 +340,21 @@ class JobCompleteView(RunnerView):
         finalized = finalize_attempt(ex, d["attempt"], outcome, to_mask)
         if finalized and ex.mask_blob:
             Execution.objects.filter(pk=ex.pk).update(mask_blob="")  # les valeurs figées ne restent pas en base
+        if finalized and ex.action_version.runtime == "ssh":
+            result = outcome.result if isinstance(outcome.result, dict) else {}
+            spec = ex.inputs if isinstance(ex.inputs, dict) else {}
+            record(
+                "ssh.session",
+                workspace=ex.workspace,
+                target=ex.step_run or ex,
+                hops=len(spec.get("jumps") or []),
+                session=spec.get("session", "exec"),
+                items=len(result.get("results") or []),
+                status=result.get("status", "failed"),
+                error_type=result.get("error_type"),
+                secrets_used=sorted((spec.get("secrets") or {}).values()),
+                runner=ex.runner.name if ex.runner else "",
+            )
         if not finalized:
             return Response(
                 {"error": {"code": "stale", "message": "Résultat tardif ignoré.", "details": None}}, status=409

@@ -18,6 +18,7 @@ an outgoing network, never by one holding the Docker socket — docs/ARCHITECTUR
 After an interruption a remote command may have gone on: the result says so (`uncertain`) and nothing is replayed. Closing the
 connection is NOT a guarantee that the remote command stopped."""
 
+import base64
 import logging
 import re
 import time
@@ -673,6 +674,45 @@ def _fail(code: str, message: str, next_step: str = "", **details):
 def execute(sr) -> tuple[dict | None, dict | None]:
     spec = sr.http_job["spec"]
     return execute_spec(spec, sr.run.workspace, sr.run.environment_id, sr.run, cancel_check=core.step_checker(sr))
+
+
+def runner_material(spec: dict, workspace, environment_id) -> tuple[dict, dict[str, str], list[str]]:
+    """Resolve only the credentials needed by this SSH step for the runner that claimed it.
+
+    The returned material is sent over the runner channel and is never stored in ``Execution.inputs``. ``to_mask`` is
+    encrypted before the response leaves the platform so a late or malicious result is still scrubbed server-side.
+    """
+    hops = core.load_hops(spec, workspace, environment_id, find_connection)
+    rows = []
+    env: dict[str, str] = {}
+    for index, hop in enumerate(hops):
+        secret_env = f"FLX_SSH_HOP_{index}_SECRET_B64"
+        passphrase_env = f"FLX_SSH_HOP_{index}_PASSPHRASE_B64"
+        env[secret_env] = base64.b64encode(hop.secret.encode()).decode()
+        if hop.passphrase:
+            env[passphrase_env] = base64.b64encode(hop.passphrase.encode()).decode()
+        rows.append(
+            {
+                "name": hop.name,
+                "host": hop.host,
+                "port": hop.port,
+                "user": hop.user,
+                "secret_env": secret_env,
+                "passphrase_env": passphrase_env if hop.passphrase else "",
+                "fingerprints": hop.fingerprints,
+                "connect_timeout": hop.connect_timeout,
+                "auth_timeout": hop.auth_timeout,
+                "from_step": hop.from_step,
+            }
+        )
+    aliases = {}
+    for index, (alias, value) in enumerate(sorted(hops.alias_values.items())):
+        env_name = f"FLX_SSH_ALIAS_{index}_B64"
+        env[env_name] = base64.b64encode(value.encode()).decode()
+        aliases[alias] = env_name
+    secrets = [value for hop in hops for value in hop.secret_values]
+    secrets += list(hops.alias_values.values()) + sensitive_texts(spec)
+    return {"spec": spec, "hops": rows, "aliases": aliases}, env, secrets
 
 
 def execute_spec(spec, workspace, environment_id, audit_target, cancel_check=None, connector=None):

@@ -136,6 +136,11 @@ def _runnable(version, tags: set, runner) -> bool:
     (ADR 0037) : un playbook sans étiquette n'est servi par personne, et un playbook qui utilise des rôles ne part pas sur un agent trop ancien pour les déposer."""
     if not set(version.required_tags or []) <= tags:
         return False
+    if version.runtime == "ssh" and runner is not None:
+        from .runner_pin import MIN_AGENT_FOR_SSH, agent_version_tuple
+
+        if agent_version_tuple(runner.agent_version) < MIN_AGENT_FOR_SSH:
+            return False
     if version.runtime != "ansible":
         return True
     if not version.required_tags:
@@ -309,7 +314,10 @@ def complete_attempt(
         }
     else:
         _transition(execution, S.SUCCEEDED if ok else S.FAILED)
-        execution.result, execution.error = (result, None) if ok else (None, error)
+        # A failed SSH session keeps its already bounded and server-masked partial results for the workflow's error branch.
+        execution.result, execution.error = (
+            (result, None) if ok else (result if execution.action_version.runtime == "ssh" else None, error)
+        )
     execution.finished_at, execution.lease_expires_at = now, None
     execution.save()
     _wake_run_of(execution)  # l'étape de workflow qui attend ce résultat doit être reprise tout de suite (AR4.4)

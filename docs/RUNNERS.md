@@ -59,7 +59,7 @@ Un espace peut déclarer **autant de runners dédiés que nécessaire** (Adminis
 - **Impossible : l'étape échoue clairement.** Si le runner imposé ne pourra jamais exécuter l'étape (langage non pris en charge `RUNNER_INCOMPATIBLE`, étiquette requise absente, runner non ouvert à l'espace ou supprimé `RUNNER_UNAVAILABLE`), l'étape échoue avec un message qui nomme le runner et la raison, au lieu de basculer ailleurs. À la suppression d'un runner, ses exécutions **en file** échouent de la même façon (`RUNNER_DELETED`) ; le réglage du workflow revient à « aucun runner imposé ».
 - **Avertissement à l'édition.** Si le runner imposé ne peut pas exécuter une étape du brouillon, la validation le signale (avertissement `runner_incompatible`, non bloquant).
 - **Sous-workflows.** Chaque sous-workflow (étape Workflow, boucle sur liste, boucle conditionnelle) utilise **son propre** runner imposé, sinon le choix automatique. La case **« Imposer ce runner aux sous-workflows »** change cela : les sous-workflows, et leurs propres sous-workflows, s'exécutent alors **sur le runner du parent, même si un autre leur est assigné**.
-- **Ce qui n'est pas concerné.** Les étapes IA, HTTP, SQL, LDAP, SMTP, SFTP et SSH s'exécutent sur la plateforme (elles ont besoin des secrets de connexion) : aucun runner ne les prend.
+- **Ce qui n'est pas concerné.** Les étapes IA, HTTP, SQL, LDAP, SMTP et SFTP s'exécutent sur la plateforme. Une étape SSH réelle suit le runner imposé ; sans runner imposé, elle reste sur la plateforme. Le mode test SSH reste toujours simulé sur la plateforme.
 - **Droits et audit.** Il faut le droit de modifier le workflow ; le runner doit être ouvert à l'espace (dédié à cet espace, ou partagé si les runners partagés sont autorisés). Le changement est inscrit à l'audit (`workflow.update`, runner).
 
 ## Étiquettes et langages
@@ -67,13 +67,14 @@ Un espace peut déclarer **autant de runners dédiés que nécessaire** (Adminis
 - Une version d'action peut exiger des étiquettes (`required_tags`, à la création de la version) : elle ne part que sur un runner qui les porte toutes.
 - Un runner ne reçoit jamais plus de tâches que son parallélisme ; il peut être **mis en pause** (plus aucune nouvelle tâche, la tâche en cours se termine).
 
-## Runner dédié aux playbooks Ansible
+## Runner dédié aux playbooks Ansible et aux étapes SSH
 Pour que la plate-forme n'ait pas à joindre les machines gérées, installez un **agent dans leur réseau** (même procédure que tout agent, `infra/agent`) : il se connecte à la plate-forme en sortie seulement, et c'est lui qui ouvre les connexions SSH. Voir l'ADR 0037.
 1. Dans l'interface (Runners), créez le runner avec le langage **ansible** et des étiquettes (par exemple `ansible`, `site-paris`). Une action Ansible **doit** exiger au moins une étiquette (`required_tags`) : elle ne part que sur un runner qui les porte toutes.
-2. Sur la machine de l'agent : construisez l'image (`scripts/build-ansible-runner.sh`), poussez-la dans votre registre, épinglez-la (`scripts/pin-images.sh --write infra/agent/agent.env` renseigne `ORCH_ANSIBLE_IMAGE` par digest ; l'agent refuse de démarrer sans empreinte), puis créez le réseau des playbooks : `agent-ctl.sh targets-network` (sous-réseau facultatif : `ANSIBLE_TARGETS_SUBNET`).
+2. Sur la machine de l'agent : construisez l'image (`scripts/build-ansible-runner.sh`), poussez-la dans votre registre, épinglez-la (`scripts/pin-images.sh --write infra/agent/agent.env` renseigne `ORCH_ANSIBLE_IMAGE` par digest ; l'agent refuse de démarrer sans empreinte), puis créez le réseau des cibles : `agent-ctl.sh targets-network` (sous-réseau facultatif : `ANSIBLE_TARGETS_SUBNET`).
 3. **Limitez ce que ce réseau atteint** avec le pare-feu de la machine (seulement les machines à gérer, seulement SSH) : c'est le contrôle réseau de ce chemin d'exécution.
 4. **Rôles Ansible** : un agent doit être en version **0.2.0 ou plus** (`runner/agent.py`) pour recevoir les fichiers des rôles avec la tâche ; un agent plus ancien ne reçoit pas les playbooks qui déclarent des rôles (ils restent en file) mais continue de recevoir les autres. Mettez-le à jour (`agent-ctl.sh update`) avant d'utiliser des rôles.
 5. Les actions Ansible utilisent la politique réseau `targets`, des connexions pour la clé (`FLX_SSH_KEY_B64`, base64 sur une ligne) et `known_hosts` en entrée. Un playbook d'un autre site (autre étiquette) n'est jamais attribué à ce runner.
+6. Pour les nœuds « Commandes SSH », activez aussi le runtime **SSH** dans la définition du runner et utilisez un agent **0.3.0 ou plus**. Seuls les workflows qui imposent ce runner lui confient leurs étapes SSH réelles ; sans runner imposé, elles restent sur la plateforme. Les identifiants des connexions utilisées sont transmis uniquement avec la tâche réservée, jamais dans son fichier d'entrée.
 
 ## Sécurité
 - Jeton **par runner**, hachage SHA-256, régénérable (l'ancien cesse de fonctionner aussitôt) ; supprimer un runner révoque son accès immédiatement.

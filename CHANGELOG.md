@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Exécuter les étapes SSH sur un runner imposé**
+
+- Interface : isoler les paramètres de plate-forme
+- feat: exécuter SSH sur le runner imposé
+
+## Modifications
+
 **Securite : isoler les executions et renforcer les controles**
 
 - Sécurité : confiner la pagination HTTP à son origine

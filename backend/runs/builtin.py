@@ -72,3 +72,28 @@ def get_script_version(workspace, language: str) -> ActionVersion:
             limits={"timeout_seconds": 60, "memory_mb": 128},
         )
     return v
+
+
+def get_ssh_version(workspace) -> ActionVersion:
+    """Hidden immutable action used only to transport a prepared native SSH step to a pinned runner."""
+    action, _ = Action.objects.get_or_create(
+        workspace=workspace,
+        slug="__ssh__",
+        defaults={"name": "Commandes SSH", "description": "Exécution SSH native confiée à un runner imposé."},
+    )
+    version = action.versions.filter(version="1.0.0").first()
+    if version is None:
+        version = ActionVersion.objects.create(
+            action=action,
+            version="1.0.0",
+            runtime="ssh",
+            source="{}",
+            input_schema={"type": "object"},
+            output_schema={"type": "object"},
+            license="AGPL-3.0-only",
+            side_effects=ActionVersion.SideEffects.EXTERNAL,
+            idempotent=False,
+            network_policy="targets",
+            limits={"timeout_seconds": 600, "memory_mb": 128},
+        )
+    return version

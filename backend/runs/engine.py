@@ -925,6 +925,22 @@ def _start_ssh(run, node, sr, ctx, steps):
         _finish(run, sr, S.FAILED, output=ssh_node.failure_output(node, exc), error=error)
         add_event(run, "step_failed", f"Commandes SSH « {label} » échouées : {exc.message}", node["id"])
         return
+    if spec["mode"] != "test" and (run.definition or {}).get(runner_pin.RUNNER_KEY):
+        from .builtin import get_ssh_version
+
+        version = get_ssh_version(run.workspace)
+        pinned = _pinned_runner(run, version)
+        _mark_attempt_running(sr)
+        _enqueue_step(
+            run,
+            sr,
+            version,
+            spec,
+            limits={"timeout_seconds": spec["timeout"], "memory_mb": 128},
+            pinned_runner=pinned,
+        )
+        add_event(run, "runner_queued", f"Commandes SSH « {label} » en attente du runner imposé.", node["id"])
+        return
     if spec["mode"] != "test":
         http_node.queue(sr, spec)
         add_event(run, "http_queued", f"Commandes SSH « {label} » en attente d'un travailleur.", node["id"])
@@ -1299,6 +1315,31 @@ def _poll_agent(run, node, sr, steps, now, label) -> bool:
 
 
 def _poll_ssh(run, node, sr, steps, now, label) -> bool:
+    ex = sr.executions.order_by("-created_at").first()
+    if ex is not None:
+        if ex.status in (Execution.Status.QUEUED, Execution.Status.RUNNING):
+            return False
+        if ex.status == Execution.Status.SUCCEEDED:
+            _finish(run, sr, S.SUCCEEDED, output=ex.result)
+            add_event(
+                run,
+                "step_succeeded",
+                f"Commandes SSH « {label} » exécutées par le runner imposé : {len((ex.result or {}).get('results') or [])} résultat(s).",
+                node["id"],
+            )
+            return True
+        if ex.status == Execution.Status.CANCELLED:
+            _finish(run, sr, S.CANCELLED)
+            return True
+        error = dict(ex.error or {"code": "SSH_INTERNAL", "message": "Échec de l'étape SSH."})
+        if error.get("code") == "OUTCOME_UNKNOWN":
+            sr.status, sr.error = S.UNCERTAIN, error
+            sr.save()
+            add_event(run, "step_uncertain", f"Commandes SSH « {label} » : issue inconnue.", node["id"])
+            return True
+        _finish(run, sr, S.FAILED, output=ex.result, error=error)
+        add_event(run, "step_failed", f"Commandes SSH « {label} » échouées : {error.get('message')}", node["id"])
+        return True
     job = sr.http_job or {}
     if job.get("state") == "running" and http_node.lease_expired(job):
         # never replayed: the remote command may have gone on, and nothing says it stopped
@@ -1684,7 +1725,11 @@ def _cancel_children(sr):
 def _finish_cancelled_or_late_success(run, sr):
     """A step whose last execution did succeed before the cancel landed keeps its real outcome, so that its
     compensation (if any) is still run."""
-    last = sr.executions.order_by("-created_at").first() if sr.node_type == "action" else None
+    last = (
+        sr.executions.order_by("-created_at").first()
+        if sr.node_type in ("action", "script", "ansible", "ai", "ssh")
+        else None
+    )
     if last is not None and last.status == Execution.Status.SUCCEEDED:
         _finish(run, sr, S.SUCCEEDED, output=last.result)
     else:

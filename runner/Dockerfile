@@ -10,7 +10,7 @@ RUN useradd --system --uid 10001 --create-home runner
 WORKDIR /opt/fluxonata
 COPY runner/agent.py runner/agent.py
 COPY backend/runs/__init__.py backend/runs/__init__.py
-COPY backend/runs/runners.py backend/runs/runtime_config.py backend/runs/
+COPY backend/runs/runners.py backend/runs/runtime_config.py backend/runs/ssh_core.py backend/runs/ssh_shell.py backend/runs/
 COPY workers workers
 ENV ORCH_BACKEND_DIR=/opt/fluxonata/backend ORCH_WORKERS_DIR=/opt/fluxonata/workers PYTHONUNBUFFERED=1
 USER 10001

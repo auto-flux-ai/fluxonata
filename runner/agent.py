@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
-VERSION = "0.2.0"  # 0.2.0 : fichiers d'appui des tâches (rôles Ansible, ADR 0037)
+VERSION = "0.3.0"  # 0.3.0 : étapes SSH natives sur un runner imposé
 log = logging.getLogger("fluxonata.runner")
 
 

@@ -72,7 +72,7 @@ def _check_ansible(attrs: dict) -> None:
 class VersionInput(serializers.Serializer):
     version = serializers.CharField(required=False)
     bump = serializers.ChoiceField(choices=["patch", "minor", "major"], default="minor")
-    runtime = serializers.ChoiceField(choices=sorted(RUNTIMES), default="python")
+    runtime = serializers.ChoiceField(choices=sorted(set(RUNTIMES) - {"ssh"}), default="python")
     entrypoint = serializers.RegexField(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$", default="run")
     # `source` est le nom du champ du contrat d'API ; il masque l'attribut `source` de DRF `Field` (str | None), d'où l'exemption ciblée.
     source = serializers.CharField(max_length=MAX_SOURCE, trim_whitespace=False)  # type: ignore[assignment]

@@ -7,12 +7,18 @@ leur est assigné ; l'obligation se propage à toute la descendance. Sans cette 
 Le runner effectif est RÉSOLU AU LANCEMENT et figé dans le run (`definition["runner"]`) : changer le réglage du workflow n'affecte pas un run en cours.
 Au moment d'envoyer une étape, si le runner imposé ne peut pas l'exécuter (supprimé, hors de l'espace, langage non pris en charge, étiquette requise absente),
 l'étape ÉCHOUE avec un message clair : jamais de bascule silencieuse sur un autre runner. Hors ligne ou en pause, il est attendu (l'étape reste en file et la santé
-de l'espace le dit). Ne sont concernées que les exécutions confiées à un worker d'exécution : les étapes IA, HTTP, SQL, LDAP, SMTP, SFTP et SSH restent sur la plateforme.
+de l'espace le dit). Ne sont concernées que les exécutions confiées à un worker d'exécution, ainsi que les étapes SSH réelles ; les étapes IA, HTTP, SQL, LDAP,
+SMTP et SFTP restent sur la plateforme. Sans runner imposé, SSH reste également sur la plateforme.
 """
 
 from .models import Runner
 
 RUNNER_KEY = "runner"
+MIN_AGENT_FOR_SSH = (0, 3, 0)
+
+
+def agent_version_tuple(value: str) -> tuple[int, ...]:
+    return tuple(int(part) if part.isdigit() else 0 for part in str(value or "0").split(".")[:3])
 
 
 class PinRefused(Exception):
@@ -70,6 +76,11 @@ def refusal(runner: Runner | None, name: str, workspace, action_version) -> PinR
         return PinRefused(
             "RUNNER_INCOMPATIBLE",
             f"Le runner « {runner.name} » imposé n'exécute pas le langage « {action_version.runtime} » de cette étape (il prend en charge : {', '.join(runner.runtimes or []) or 'aucun'}).",
+        )
+    if action_version.runtime == "ssh" and agent_version_tuple(runner.agent_version) < MIN_AGENT_FOR_SSH:
+        return PinRefused(
+            "RUNNER_INCOMPATIBLE",
+            f"Le runner « {runner.name} » doit être mis à jour en version 0.3.0 ou plus pour exécuter les étapes SSH.",
         )
     missing = sorted(set(action_version.required_tags or []) - set(runner.tags or []))
     if missing:

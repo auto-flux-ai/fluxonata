@@ -15,7 +15,7 @@ export interface RunnerRow {
   agent_version: string; platform: string; token_prefix: string; created_by: string | null; running_jobs: number; managed?: boolean;
 }
 type Created = RunnerRow & { token: string; token_notice: string };
-const RUNTIMES: [string, string][] = [["python", "Python"], ["node", "Node.js"], ["typescript", "TypeScript"], ["shell", "Shell"], ["powershell", "PowerShell"]];
+const RUNTIMES: [string, string][] = [["python", "Python"], ["node", "Node.js"], ["typescript", "TypeScript"], ["shell", "Shell"], ["powershell", "PowerShell"], ["ssh", "SSH natif"]];
 const STATUS: Record<RunnerRow["status"], [string, string]> = {
   online: ["● En ligne", "runner-online"], offline: ["○ Hors ligne", "runner-offline"], paused: ["⏸ En pause", "runner-paused"], never: ["◌ Jamais connecté", "runner-never"],
 };
@@ -91,9 +91,9 @@ function RunnerForm({ mode, runner, spaces, onClose, onCreated }: {
         )}
         <div className="field">
 <HelpTip>Séparées par des virgules. Une action qui exige des étiquettes ne s'exécute que sur un runner qui les porte toutes.</HelpTip><label htmlFor={`${id}-t`}>Étiquettes</label><input id={`${id}-t`} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="ex. linux, gpu" /></div>
-        <fieldset><legend>Langages que ce runner peut exécuter</legend>
+        <fieldset><legend>Langages et tâches que ce runner peut exécuter</legend>
           {RUNTIMES.map(([k, label]) => <div className="field field-inline" key={k}><input type="checkbox" id={`${id}-r-${k}`} checked={runtimes.includes(k)} onChange={() => setRuntimes(toggle(runtimes, k))} /><label htmlFor={`${id}-r-${k}`}>{label}</label></div>)}
-          <p className="help-row"><HelpTip caption="À savoir">Les étapes IA ne s'exécutent jamais sur un runner : elles restent sur la plate-forme.</HelpTip></p>
+          <p className="help-row"><HelpTip caption="À savoir">Les étapes SSH utilisent ce runner seulement lorsqu'il est imposé au workflow. Les étapes IA restent toujours sur la plate-forme.</HelpTip></p>
         </fieldset>
         <div className="field"><label htmlFor={`${id}-m`}>Tâches en parallèle (au plus)</label><input id={`${id}-m`} type="number" min={1} max={32} value={max} onChange={(e) => setMax(Number(e.target.value))} /></div>
         {save.error && <p role="alert" className="field-error">Erreur : {errorText(save.error)}</p>}
