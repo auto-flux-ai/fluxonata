@@ -84,6 +84,9 @@ def render(op: dict, params: dict) -> dict:
         payload = body
     elif op.get("body_static") is not None:
         payload = op["body_static"]
+    if payload is not None and op.get("form_json_field"):
+        # un service (iTop) attend le JSON DANS un champ de formulaire : `json_data=<json>`
+        payload, fmt = {op["form_json_field"]: json.dumps(payload, ensure_ascii=False)}, "form"
     return {
         "method": op["method"],
         "path": path,

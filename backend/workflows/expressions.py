@@ -40,6 +40,19 @@ def _min_max(fn):
     return run
 
 
+def _pluck(items, path):
+    """pluck(liste, "a.b") : la valeur `a.b` de chaque élément (null si absente). Sur un objet, ses valeurs servent de liste :
+    utile quand les clés sont dynamiques (iTop rend `objects: {"Incident::2": {...}}`)."""
+    rows = list(items.values()) if isinstance(items, dict) else _list(items)
+    out = []
+    for row in rows:
+        cur = row
+        for part in str(path).split("."):
+            cur = cur.get(part) if isinstance(cur, dict) else None
+        out.append(cur)
+    return out
+
+
 FUNCS = {
     "len": len,
     "lower": lambda s: s.lower(),
@@ -60,6 +73,7 @@ FUNCS = {
     "first": lambda items: _list(items)[0],
     "last": lambda items: _list(items)[-1],
     "keys": lambda o: sorted(o) if isinstance(o, dict) else (_ for _ in ()).throw(ValueError("objet attendu")),
+    "pluck": lambda items, path: _pluck(items, path),
     "unique": lambda items: list(dict.fromkeys(_list(items))),
     "sort": lambda items: sorted(_list(items)),
 }

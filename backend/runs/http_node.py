@@ -700,7 +700,12 @@ def _paginate(spec: dict, url: str, headers: dict, secrets: list, signer=None) -
 def _fail_if(rule: dict, result: dict) -> dict | None:
     """Some services answer 200 and put the failure in the body (e.g. Slack `ok: false`): turn it into a failed step."""
     value = _dig(result["body"], rule["path"])
-    hit = (value is not None) if rule.get("present") else (value == rule.get("is") and value is not None)
+    if rule.get("present"):
+        hit = value is not None
+    elif "is_not" in rule:  # iTop : `code` vaut 0 quand tout va bien, tout autre code est une erreur
+        hit = value is not None and value != rule["is_not"]
+    else:
+        hit = value == rule.get("is") and value is not None
     if not hit:
         return None
     why = _dig(result["body"], rule.get("message_path", ""))

@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Integration iTop (API REST) et fonction d'expression pluck()**
+
+- Integration iTop (API REST : chercher, creer, modifier, faire avancer un ticket, supprimer en simulation, appel libre), fonction d'expression pluck(), iTop de test jetable dans infra/itop-test
+
+## Modifications
+
 **Publication d'un workflow vers un autre serveur ; dependance react-router-dom corrigee**
 
 - Publication vers un autre serveur : un workflow et ses dependances (sous-workflows, actions, formulaires) partent signes vers la production, apres verification a blanc et approbation d'un administrateur ; envoi et reception fermes par defaut, serveurs cibles et jeton chiffre reglables dans Plate-forme → Publication

@@ -13,7 +13,7 @@ contre les vrais services** : testez chaque opération avec un compte de recette
 Hors périmètre actuel (pas de requête HTTP) : bases SQL, LDAP, SFTP, S3 (signature SigV4).
 
 
-26 intégrations, 69 opérations.
+27 intégrations, 75 opérations.
 
 
 ## Agents et outils
@@ -270,6 +270,15 @@ Connexion : `basic` — `https://VOTRE-SOUS-DOMAINE.zendesk.com/api/v2`. Identif
 - **Lire un ticket** (`GET /tickets/{id}`) — Lit un ticket. Obligatoire : Identifiant.
 - **Rechercher** (`GET /search.json`) — Recherche texte. Obligatoire : Requête.
 
-## Icônes
+### iTop
 
-Chaque intégration affiche le logo du service ciblé (palette, étape sur le schéma, panneau de propriétés, liste des connexions, assistant de connexion). Les logos viennent de Simple Icons (CC0-1.0) via `scripts/brand-icons.py` ; un service sans logo disponible reçoit un monogramme coloré. Pour ajouter un service, ajoutez-le à la table `MAP` du script puis relancez-le.
+Lire, créer, modifier et faire avancer des objets iTop (tickets, CI, personnes…) par son API REST.  
+Connexion : `basic` — `https://VOTRE-ITOP`. Dans iTop, créez un utilisateur avec le profil « REST Services User » (plus les droits de lecture/écriture voulus). Identifiant : son login ; secret : son mot de passe. L'adresse est celle d'iTop, sans /webservices. Vérifiez que « basic » figure dans allowed_login_types (réglage par défaut d'iTop). Vérifié contre un vrai iTop 3.3.0 (profil ITIL).
+
+- **Chercher des objets** (`POST /webservices/rest.php`) — Lit des objets d'une classe : par identifiant, ou par requête OQL. Obligatoire : Classe, Identifiant ou requête OQL.
+- **Créer un objet** (`POST /webservices/rest.php`) — Crée un objet (ticket, serveur, personne…). Obligatoire : Classe, Champs.
+- **Modifier un objet** (`POST /webservices/rest.php`) — Modifie des champs d'objets désignés par un identifiant ou une requête OQL. Obligatoire : Classe, Identifiant ou requête OQL, Champs à modifier.
+- **Faire avancer un ticket (assigner, résoudre, clôturer…)** (`POST /webservices/rest.php`) — Applique une transition du cycle de vie, avec les champs qu'elle exige. Obligatoire : Classe, Identifiant ou requête OQL, Transition.
+- **Supprimer des objets** (`POST /webservices/rest.php`) — Supprime les objets désignés. Par défaut, simule seulement : rien n'est effacé. Obligatoire : Classe, Identifiant ou requête OQL.
+- **Appel libre de l'API REST** (`POST /webservices/rest.php`) — Envoie n'importe quelle opération (core/get_related, core/check_credentials, list_operations…). Obligatoire : Opération.
+

@@ -1697,7 +1697,7 @@ def _check_failure_branches(nodes, edges, by_id, issues):
 
 _SYNTAX_HINT = (
     " Les expressions n'acceptent que des calculs simples (+ - * / %) et les fonctions len, lower, upper, trim, str, number,"
-    " round, abs, min, max, sum, join, split, replace, starts_with, ends_with, first, last, keys, unique, sort, default :"
+    " round, abs, min, max, sum, join, split, replace, starts_with, ends_with, first, last, keys, pluck, unique, sort, default :"
     " calculez le reste dans une étape script (sortie booléenne ou numérique), puis comparez cette sortie ici."
 )
 

@@ -90,7 +90,11 @@ def test_default_takes_exactly_two_arguments_and_its_value_is_not_a_strict_read(
     assert paths_in(tree, strict=True) == [("inputs", "n")]
 
 
-ARITH_CTX = {"inputs": {"a": 3, "b": 4, "l": [3, 1, 2, 2], "t": " x "}, "vars": {}, "steps": {}}
+ARITH_CTX = {
+    "inputs": {"a": 3, "b": 4, "l": [3, 1, 2, 2], "t": " x ", "o": {"Incident::2": {"f": {"n": "I-2"}}}},
+    "vars": {},
+    "steps": {},
+}
 
 
 @pytest.mark.parametrize(
@@ -105,6 +109,8 @@ ARITH_CTX = {"inputs": {"a": 3, "b": 4, "l": [3, 1, 2, 2], "t": " x "}, "vars": 
         ("sum(inputs.l)", 8),
         ("join(sort(unique(inputs.l)), '-')", "1-2-3"),
         ("trim(inputs.t) + '!'", "x!"),
+        ("first(pluck(inputs.o, 'f.n'))", "I-2"),
+        ("pluck(inputs.o, 'f.absent')", [None]),
         ("max(inputs.l)", 3),
         ("min(4, 2, 9)", 2),
         ("number('4,5') + 1", 5.5),

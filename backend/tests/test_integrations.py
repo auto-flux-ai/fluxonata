@@ -225,3 +225,58 @@ def test_validator_checks_integration_steps(ws, world, server):
     assert "missing_param" not in codes(
         integration="slack", operation="post_message", params={"channel": "c", "text": "x"}
     )
+
+
+def test_itop_get_sends_the_json_inside_the_json_data_form_field_with_basic_auth(ws, world, server):
+    _connect(ws, server, "basic", username="rest.api", secret="pw-itop-1")
+    ANSWER["body"] = {"code": 0, "message": "Found: 1", "objects": {"UserRequest::1": {"key": "1"}}}
+    run, sr = _step(
+        ws,
+        world,
+        "itop",
+        "get",
+        {"class": "UserRequest", "key": "SELECT UserRequest WHERE status = 'new'", "output_fields": "ref,title"},
+    )
+    sent = LOG[-1]
+    assert run.status == "succeeded" and sent["method"] == "POST" and sent["path"] == "/webservices/rest.php"
+    assert sent["query"] == {"version": ["1.3"]}
+    assert sent["headers"]["Content-Type"] == "application/x-www-form-urlencoded"
+    assert sent["headers"]["Authorization"].startswith("Basic ")
+    wanted = {
+        "operation": "core/get",
+        "class": "UserRequest",
+        "key": "SELECT UserRequest WHERE status = 'new'",
+        "output_fields": "ref,title",
+        "limit": 50,
+        "page": 1,
+    }
+    assert json.loads(parse_qs(sent["body"])["json_data"][0]) == wanted
+
+
+def test_itop_answers_200_with_a_non_zero_code_and_that_fails_the_step_but_code_zero_does_not(ws, world, server):
+    _connect(ws, server, "basic", username="rest.api")
+    ANSWER["body"] = {"code": 0, "message": None, "operations": []}
+    run, _ = _step(ws, world, "itop", "call", {"operation": "list_operations"})
+    assert run.status == "succeeded"
+    assert json.loads(parse_qs(LOG[-1]["body"])["json_data"][0]) == {"operation": "list_operations"}
+    ANSWER["body"] = {"code": 1, "message": "Error: Invalid login"}
+    run, _ = _step(ws, world, "itop", "call", {"operation": "list_operations"}, slug="i2")
+    assert run.status == "failed" and run.error["code"] == "API_ERROR" and "Invalid login" in run.error["message"]
+
+
+def test_itop_delete_only_simulates_by_default_and_create_carries_the_fields(ws, world, server):
+    _connect(ws, server, "basic", username="rest.api")
+    ANSWER["body"] = {"code": 0, "message": "Deleted: 0", "objects": {}}
+    _step(ws, world, "itop", "delete", {"class": "UserRequest", "key": "SELECT UserRequest"})
+    sent = json.loads(parse_qs(LOG[-1]["body"])["json_data"][0])
+    assert sent["operation"] == "core/delete" and sent["simulate"] is True
+    _step(
+        ws,
+        world,
+        "itop",
+        "create",
+        {"class": "UserRequest", "fields": {"title": "Panne", "org_id": 3}},
+        slug="i2",
+    )
+    sent = json.loads(parse_qs(LOG[-1]["body"])["json_data"][0])
+    assert sent["operation"] == "core/create" and sent["fields"] == {"title": "Panne", "org_id": 3}

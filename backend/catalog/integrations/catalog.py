@@ -48,6 +48,10 @@ def svc(slug, name, category, description, kind, config, operations, setup=""):
 GH_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 SLACK_FAIL = {"path": "ok", "is": False, "message_path": "error"}
 
+ITOP_PATH = "/webservices/rest.php"
+ITOP_VERSION = p("version", "Version de l'API REST", "query", default="1.3")
+ITOP_FAIL = {"path": "code", "is_not": 0, "message_path": "message"}
+
 INTEGRATIONS = [
     svc(
         "slack",
@@ -232,6 +236,170 @@ INTEGRATIONS = [
             ),
         ],
         "Compte de service avec droits sur la table API (rôle rest_api_explorer ou équivalent).",
+    ),
+    svc(
+        "itop",
+        "iTop",
+        "Tickets",
+        "Lire, créer, modifier et faire avancer des objets iTop (tickets, CI, personnes…) par son API REST.",
+        "basic",
+        {"base_url": "https://VOTRE-ITOP", "username": "rest.api"},
+        [
+            op(
+                "get",
+                "Chercher des objets",
+                "Lit des objets d'une classe : par identifiant, ou par requête OQL.",
+                "POST",
+                ITOP_PATH,
+                [
+                    ITOP_VERSION,
+                    p("class", "Classe", required=True, example="UserRequest"),
+                    p(
+                        "key",
+                        "Identifiant ou requête OQL",
+                        required=True,
+                        example="SELECT UserRequest WHERE status = 'new'",
+                        help_="Un nombre (identifiant) ou une requête OQL. « SELECT Person » liste toutes les personnes.",
+                    ),
+                    p(
+                        "output_fields",
+                        "Champs à rendre",
+                        default="*",
+                        help_="« * » = tous, ou une liste : ref,title,status",
+                    ),
+                    p("limit", "Nombre maximal", type_="integer", default=50),
+                    p("page", "Page (à partir de 1)", type_="integer", default=1),
+                ],
+                form_json_field="json_data",
+                body_defaults={"operation": "core/get"},
+                fail_if=ITOP_FAIL,
+                sample={"code": 0, "message": "Found: 0", "objects": None},
+            ),
+            op(
+                "create",
+                "Créer un objet",
+                "Crée un objet (ticket, serveur, personne…).",
+                "POST",
+                ITOP_PATH,
+                [
+                    ITOP_VERSION,
+                    p("class", "Classe", required=True, example="UserRequest"),
+                    p(
+                        "fields",
+                        "Champs",
+                        type_="object",
+                        required=True,
+                        example={
+                            "org_id": "SELECT Organization WHERE name = 'Demo'",
+                            "title": "Poste en panne",
+                            "description": "Écran noir",
+                        },
+                    ),
+                    p("comment", "Commentaire d'historique", default="Créé depuis Fluxonata"),
+                    p("output_fields", "Champs à rendre", default="id,friendlyname"),
+                ],
+                form_json_field="json_data",
+                body_defaults={"operation": "core/create"},
+                fail_if=ITOP_FAIL,
+                sample={"code": 0, "message": "Created: 1", "objects": {}},
+            ),
+            op(
+                "update",
+                "Modifier un objet",
+                "Modifie des champs d'objets désignés par un identifiant ou une requête OQL.",
+                "POST",
+                ITOP_PATH,
+                [
+                    ITOP_VERSION,
+                    p("class", "Classe", required=True, example="UserRequest"),
+                    p(
+                        "key",
+                        "Identifiant ou requête OQL",
+                        required=True,
+                        example="SELECT UserRequest WHERE ref = 'R-000001'",
+                    ),
+                    p("fields", "Champs à modifier", type_="object", required=True, example={"title": "Nouveau titre"}),
+                    p("comment", "Commentaire d'historique", default="Modifié depuis Fluxonata"),
+                    p("output_fields", "Champs à rendre", default="id,friendlyname"),
+                ],
+                form_json_field="json_data",
+                body_defaults={"operation": "core/update"},
+                fail_if=ITOP_FAIL,
+                sample={"code": 0, "message": "Updated: 1", "objects": {}},
+            ),
+            op(
+                "apply_stimulus",
+                "Faire avancer un ticket (assigner, résoudre, clôturer…)",
+                "Applique une transition du cycle de vie, avec les champs qu'elle exige.",
+                "POST",
+                ITOP_PATH,
+                [
+                    ITOP_VERSION,
+                    p("class", "Classe", required=True, example="UserRequest"),
+                    p(
+                        "key",
+                        "Identifiant ou requête OQL",
+                        required=True,
+                        example="SELECT UserRequest WHERE ref = 'R-000001'",
+                    ),
+                    p("stimulus", "Transition", required=True, example="ev_assign"),
+                    p(
+                        "fields",
+                        "Champs exigés par la transition",
+                        type_="object",
+                        example={"team_id": 1, "agent_id": 2},
+                    ),
+                    p("comment", "Commentaire d'historique", default="Depuis Fluxonata"),
+                    p("output_fields", "Champs à rendre", default="id,friendlyname,status"),
+                ],
+                form_json_field="json_data",
+                body_defaults={"operation": "core/apply_stimulus"},
+                fail_if=ITOP_FAIL,
+                sample={"code": 0, "message": "Updated: 1", "objects": {}},
+            ),
+            op(
+                "delete",
+                "Supprimer des objets",
+                "Supprime les objets désignés. Par défaut, simule seulement : rien n'est effacé.",
+                "POST",
+                ITOP_PATH,
+                [
+                    ITOP_VERSION,
+                    p("class", "Classe", required=True, example="UserRequest"),
+                    p("key", "Identifiant ou requête OQL", required=True),
+                    p("simulate", "Simuler seulement (ne rien supprimer)", type_="boolean", default=True),
+                    p("comment", "Commentaire d'historique", default="Supprimé depuis Fluxonata"),
+                ],
+                form_json_field="json_data",
+                body_defaults={"operation": "core/delete"},
+                fail_if=ITOP_FAIL,
+                sample={"code": 0, "message": "Deleted: 0", "objects": {}},
+            ),
+            op(
+                "call",
+                "Appel libre de l'API REST",
+                "Envoie n'importe quelle opération (core/get_related, core/check_credentials, list_operations…).",
+                "POST",
+                ITOP_PATH,
+                [
+                    ITOP_VERSION,
+                    p("operation", "Opération", required=True, example="list_operations"),
+                    p(
+                        "parameters",
+                        "Autres paramètres",
+                        type_="object",
+                        key="*",
+                        example={"class": "Person", "key": "SELECT Person"},
+                    ),
+                ],
+                form_json_field="json_data",
+                fail_if=ITOP_FAIL,
+                sample={"code": 0, "message": None, "operations": []},
+            ),
+        ],
+        "Dans iTop, créez un utilisateur avec le profil « REST Services User » (plus les droits de lecture/écriture voulus). "
+        "Identifiant : son login ; secret : son mot de passe. L'adresse est celle d'iTop, sans /webservices. "
+        "Vérifiez que « basic » figure dans allowed_login_types (réglage par défaut d'iTop). Vérifié contre un vrai iTop 3.3.0 (profil ITIL).",
     ),
     svc(
         "github",

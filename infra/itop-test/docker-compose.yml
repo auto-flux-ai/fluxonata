@@ -1,0 +1,28 @@
+# iTop de TEST pour essayer la connexion « iTop » de Fluxonata (données jetables, mots de passe de démonstration).
+# Démarrer : docker compose up -d ; installer : ./install.sh ; interface : http://127.0.0.1:8081 (admin / admin-itop-Test1).
+name: itop-test
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: itop-root-test
+      MARIADB_DATABASE: itop
+      MARIADB_USER: itop
+      MARIADB_PASSWORD: itop-db-test
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+  itop:
+    image: vbkunin/itop:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - itop-conf:/var/www/html/conf
+      - itop-data:/var/www/html/data
+volumes:
+  itop-conf:
+  itop-data:
