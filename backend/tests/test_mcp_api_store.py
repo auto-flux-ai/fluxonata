@@ -104,3 +104,15 @@ def test_the_authoring_guide_has_an_api_store_topic_when_the_extension_is_on(mws
     assert out["topic"] == "api_store" and "VOUS NE POUVEZ PAS" in out["guide"]
     idx = guide("index", mws["ws"])
     assert "api_store" in {t["topic"] for t in idx["topics"]}
+
+
+def test_the_cache_route_announces_its_search_parameters(mws):
+    _, out = ask(mws["viewer"], mws["ws"], "get_api_product", {"slug": "p1"})
+    cache = next(e for e in out["endpoints"] if e["kind"] == "cache")
+    params = {p["name"]: p for p in cache["parameters"]}
+    assert set(params) == {"environment", "q", "fields", "in"}
+    assert params["environment"]["required"] is True and not any(params[n]["required"] for n in ("q", "fields", "in"))
+    assert "filter" in cache["description"]
+    from workflows.mcp_design_guide import guide
+
+    assert "&q=texte" in guide("api_store")["guide"] and "chemins pointés" in guide("api_store")["guide"]

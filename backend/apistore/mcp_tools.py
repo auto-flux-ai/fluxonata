@@ -105,9 +105,27 @@ def get_api_product(request, ws, args):
                             "type": "texte (paramètre d'URL)",
                             "required": True,
                             "enum": doc["environments"],
-                        }
+                        },
+                        {
+                            "name": "q",
+                            "type": "texte (paramètre d'URL)",
+                            "required": False,
+                            "description": "Recherche côté serveur : ne garde que les éléments des listes de la valeur qui contiennent ce texte (sans tenir compte de la casse). Compte comme une lecture.",
+                        },
+                        {
+                            "name": "fields",
+                            "type": "chemins pointés séparés par des virgules (paramètre d'URL)",
+                            "required": False,
+                            "description": "Avec q : ne chercher que dans ces champs des éléments (5 au plus, 4 niveaux : `name`, `config.vlan`, `interfaces.nom` à travers objets et tableaux).",
+                        },
+                        {
+                            "name": "in",
+                            "type": "chemins pointés séparés par des virgules (paramètre d'URL)",
+                            "required": False,
+                            "description": "Avec q : ne filtrer que ces listes (`reseaux`, `inventaire.reseaux`) ; les autres sont rendues telles quelles.",
+                        },
                     ],
-                    "description": "Lit sans rien lancer ce que le workflow a publié dans le cache nommé ; 404 `no_cache` s'il n'a jamais tourné ou si l'entrée est périmée.",
+                    "description": "Lit sans rien lancer ce que le workflow a publié dans le cache nommé ; 404 `no_cache` s'il n'a jamais tourné ou si l'entrée est périmée. Réponse : `value` (la valeur publiée) ; avec `q`, `filter` {q, total, kept, fields?, in?}.",
                 }
             )
     return _ok(

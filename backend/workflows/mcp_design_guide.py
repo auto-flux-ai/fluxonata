@@ -470,6 +470,33 @@ FORM_SOURCE_EXAMPLE = {
         }
     ],
 }
+FORM_SEARCH_EXAMPLE = {
+    "version": 1,
+    "sections": [
+        {
+            "id": "s1",
+            "title": "Réseau",
+            "fields": [
+                {
+                    "key": "reseau",
+                    "type": "combobox",
+                    "label": "Réseau",
+                    "required": True,
+                    "help": "Tapez au moins 3 lettres du nom : la recherche est faite par le service.",
+                    "source": {
+                        "connection": "<nom d'une connexion « Service HTTP » vers l'API store, de list_connections>",
+                        "path": "/api/v1/plugins/apistore/v1/mon-espace/mon-produit/workflows/inventaire/cache/?environment=prod&q={q}&in=inventaire.reseaux&fields=name,config.vlan",
+                        "params": ["q"],
+                        "items_path": "value.inventaire.reseaux",
+                        "value_path": "id",
+                        "label_path": "name",
+                        "sort": "label",
+                    },
+                }
+            ],
+        }
+    ],
+}
 GUIDED_EXAMPLE = {
     "inputs": {"type": "object", "properties": {}},
     "nodes": [
@@ -854,7 +881,7 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "foreach": ("other_nodes",),
     "erreurs": ("error_handling",),
     "declencheurs": ("trigger_inputs",),
-    "listes": ("form_source",),
+    "listes": ("form_source", "form_source_search"),
     "graphiques": ("form_chart", "guided"),
     "tableaux_de_bord": ("dashboard",),
     "form": ("form", "form_full", "form_rules", "form_source"),
@@ -928,7 +955,7 @@ CHART_GUIDE = (
 API_STORE_GUIDE = (
     "API STORE (extension activée dans cet espace) : des PRODUITS exposent des workflows publiés à des consommateurs externes. Un consommateur souscrit à un PLAN (quotas par minute et par jour, environnements autorisés, approbation) "
     "et reçoit une CLÉ (`Authorization: Bearer fxs_…`) ; les workflows s'exécutent sous un compte de service choisi par un administrateur. Trois routes par produit : lancer un workflow (POST, asynchrone, `Idempotency-Key` facultative), "
-    "suivre une exécution (GET, état et sorties), et LIRE LE DERNIER RÉSULTAT EN CACHE d'un workflow (GET `…/workflows/<workflow>/cache/?environment=…`, sans rien lancer). "
+    "suivre une exécution (GET, état et sorties), et LIRE LE DERNIER RÉSULTAT EN CACHE d'un workflow (GET `…/workflows/<workflow>/cache/?environment=…`, sans rien lancer ; `&q=texte` filtre côté serveur les listes de la valeur, `&fields=` limite aux champs (chemins pointés), `&in=` à certaines listes : une recherche compte comme une lecture, voir topic `listes`). "
     "Le cache se remplit quand le workflow a une `cache_key` : typiquement un relevé PLANIFIÉ (inventaire d'une infrastructure) dont on expose la lecture ; une entrée sensible n'est jamais servie par ce chemin. "
     "OUTILS (lecture seule) : `list_api_products` (produits, workflows exposés, plans) et `get_api_product` (routes, paramètres, exemples, erreurs). "
     "VOUS NE POUVEZ PAS : créer, modifier ou supprimer un produit, un plan, une souscription ou une clé, ni lire une clé : c'est à une personne, dans l'interface « API store ». "
@@ -1155,7 +1182,7 @@ def guide(topic: str, workspace=None) -> dict:
             "GROSSE LISTE (plus de 200 éléments) : la lecture est COUPÉE à 200 options SANS erreur ni avertissement (sans `sort`, ce sont les 200 premiers de la réponse ; avec `sort`, tout est lu puis coupé). "
             "Le filtre de la zone de saisie ne porte que sur ces 200 : un élément coupé est introuvable. Deux solutions. 1) FILTRAGE PAR LE SERVICE (type `combobox` UNIQUEMENT ; un `select` n'envoie jamais la saisie) : déclarez `q` dans `params` et placez `{q}` dans `path` après le `?` "
             '(ex. `{path: "/datastores?q={q}", params: ["q"], items_path: "items"}`) ; `q` vaut ce que la personne tape, l\'appel est refait après 300 ms sans frappe, et le service doit renvoyer moins de 200 éléments ; `q` vide est envoyé tel quel (le service renvoie alors sa liste par défaut) ; '
-            '`q` ne bloque pas le champ et ne purge pas les choix. Chaque frappe pose donc un appel au service : à réserver aux listes trop grandes. Lire le cache d\'un workflow de l\'API store accepte `?q=` (filtre côté serveur, `path: "/…/cache/?environment=prod&q={q}"` ; ce filtre garde les éléments des listes de `value`, donc `items_path: "value.rows"`) : `&in=reseaux` ne filtre que cette liste du premier niveau de `value` (`&in=inventaire.reseaux` : une liste imbriquée dans des objets) (sinon TOUTES les listes de `value` sont filtrées ; les autres listes sont alors rendues telles quelles, sans filtre) ; `&fields=name` limite la recherche à ce champ (chemins pointés, 4 niveaux : `config.vlan` dans un sous-objet, `interfaces.nom` dans un tableau d’objets : un seul élément du tableau suffit) des éléments (sinon `q` est cherché dans l’élément entier : identifiant et type compris, donc « portgroup » peut tout garder) ; mais chaque recherche compte dans le quota de lectures du plan. 2) LISTE EN DEUX TEMPS : un champ qui réduit d\'abord (cluster, site…) puis la liste qui en dépend (`{champ}` dans `params`). '
+            '`q` ne bloque pas le champ et ne purge pas les choix. Chaque frappe pose donc un appel au service : à réserver aux listes trop grandes. EXEMPLE VALIDÉ : `examples.form_source_search` (combobox, `q`, `in` et `fields` sur la lecture du cache). Lire le cache d\'un workflow de l\'API store accepte `?q=` (filtre côté serveur, `path: "/…/cache/?environment=prod&q={q}"` ; ce filtre garde les éléments des listes de `value`, donc `items_path: "value.rows"`) : `&in=reseaux` ne filtre que cette liste du premier niveau de `value` (`&in=inventaire.reseaux` : une liste imbriquée dans des objets) (sinon TOUTES les listes de `value` sont filtrées ; les autres listes sont alors rendues telles quelles, sans filtre) ; `&fields=name` limite la recherche à ce champ (chemins pointés, 4 niveaux : `config.vlan` dans un sous-objet, `interfaces.nom` dans un tableau d’objets : un seul élément du tableau suffit) des éléments (sinon `q` est cherché dans l’élément entier : identifiant et type compris, donc « portgroup » peut tout garder) ; mais chaque recherche compte dans le quota de lectures du plan. 2) LISTE EN DEUX TEMPS : un champ qui réduit d\'abord (cluster, site…) puis la liste qui en dépend (`{champ}` dans `params`). '
             "Sans `q` ni `{champ}`, la liste est lue UNE fois à l'ouverture du formulaire et la saisie filtre localement (libellé, valeur, groupe ; pas les autres champs de l'élément), sans nouvel appel : suffisant jusqu'à 200 éléments. "
             "Ne devinez pas la forme d'une réponse : si vous ne la connaissez pas, dites-le et demandez un exemple de réponse à la personne ; une personne l'essaiera dans le concepteur de formulaires (« Essai » avec une réponse collée). "
             "Une connexion inconnue est refusée au rattachement (attach_form) ; si elle n'existe pas, dites quelle connexion créer (menu Connexions) et laissez le nom attendu. Rien n'a été appelé : ni create_form ni validate ne contactent le service."
@@ -1231,6 +1258,7 @@ def guide(topic: str, workspace=None) -> dict:
         "error_handling": ERROR_HANDLING_EXAMPLE,
         "trigger_inputs": TRIGGER_INPUTS_EXAMPLES,
         "form_source": FORM_SOURCE_EXAMPLE,
+        "form_source_search": FORM_SEARCH_EXAMPLE,
         "form": FORM_EXAMPLE,
         "form_full": FORM_FULL_EXAMPLE,
         "controls": CONTROL_EXAMPLES,

@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**API store : recherche côté serveur dans le cache (?q=, fields, in, chemins pointés) ; MCP : listes dynamiques de plus de 200 éléments, exemple de recherche**
+
+- MCP de conception : get_api_product et la rubrique api_store annoncent les parametres de recherche du cache (q, fields, in) ; test
+- MCP de conception : exemple valide form_source_search (combobox, q, in, fields sur la lecture du cache), lu sur la vraie reponse de la route ; doc
+
+## Modifications
+
 **API store : recherche côté serveur dans le cache (?q=, fields, in, chemins pointés) ; MCP : listes dynamiques de plus de 200 éléments**
 
 - API store : la recherche du cache peut cibler des champs (?q=…&fields=name,id) ; guide MCP et doc ; tests

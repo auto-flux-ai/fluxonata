@@ -584,3 +584,18 @@ def test_the_chart_topic_teaches_the_block_its_data_and_how_to_show_a_workflow_r
     assert "API EXTERNE" in text and "value_path" in text and "connexion" in text  # source d'un service web
     assert not formengine.check_definition(FORM_CHART_EXAMPLE)  # l'exemple donné à l'IA est lui-même valable
     assert "chart" in guide("form")["guide"]  # le type apparaît dans la liste des blocs
+
+
+def test_the_search_example_is_a_valid_form_and_is_sent_with_the_listes_topic():
+    """L'exemple de recherche passe la validation des formulaires, vise un combobox et une lecture du cache avec q, in et fields."""
+    from workflows.mcp_design_guide import FORM_SEARCH_EXAMPLE
+
+    assert formengine.check_definition(FORM_SEARCH_EXAMPLE) == {}
+    field = FORM_SEARCH_EXAMPLE["sections"][0]["fields"][0]
+    assert field["type"] == "combobox" and field["source"]["params"] == ["q"]
+    path = field["source"]["path"]
+    assert "{q}" in path and "&in=inventaire.reseaux" in path and "fields=name,config.vlan" in path
+    assert field["source"]["items_path"] == "value.inventaire.reseaux"
+    sent = guide("listes")
+    assert "form_source_search" in sent["examples"] and "examples.form_source_search" in sent["guide"]
+    assert "form_source_search" in guide("all")["examples"]

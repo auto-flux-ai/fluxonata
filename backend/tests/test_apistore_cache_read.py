@@ -311,3 +311,23 @@ def test_malformed_or_too_deep_paths_are_dropped_and_missing_paths_match_nothing
     assert (
         search_lists(raw, "net", "inventaire.hotes.name").json()["filter"]["total"] == 0
     )  # pas une liste : rien n'est filtré
+
+
+def test_the_guide_example_reads_what_the_route_really_answers(store):
+    """`examples.form_source_search` du guide MCP lit la réponse réelle de la route : un libellé et un identifiant par réseau gardé."""
+    from triggers import lookups
+    from workflows.mcp_design_guide import FORM_SEARCH_EXAMPLE
+
+    _, _, raw = active_key(store)
+    value = {
+        "inventaire": {
+            "reseaux": [
+                {"id": "dvportgroup-1", "name": "SEG_ZAMENHOF", "config": {"vlan": "121"}},
+                {"id": "dvportgroup-2", "name": "SEG_ALLARD", "config": {"vlan": "450"}},
+            ]
+        }
+    }
+    publish_cache(store, value=value)
+    source = FORM_SEARCH_EXAMPLE["sections"][0]["fields"][0]["source"]
+    reply = search_lists(raw, "121", "inventaire.reseaux", fields="name,config.vlan").json()
+    assert lookups.to_options(reply, source) == [{"value": "dvportgroup-1", "label": "SEG_ZAMENHOF"}]
