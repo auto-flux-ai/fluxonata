@@ -1,7 +1,7 @@
 import json
 from typing import Any, cast
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema, extend_schema_serializer, inline_serializer
 from rest_framework import serializers
@@ -169,9 +169,19 @@ class WorkflowListCreateView(ListAPIView):
         d["tags"] = clean_tags(d["tags"])
         if d["slug"] in RESERVED_SLUGS:
             raise serializers.ValidationError({"slug": "Cet identifiant est réservé : choisissez-en un autre."})
+        taken = serializers.ValidationError({"slug": "Cet identifiant existe déjà dans l'espace."})
         if Workflow.objects.filter(workspace=ws, slug=d["slug"]).exists():
-            raise serializers.ValidationError({"slug": "Cet identifiant existe déjà dans l'espace."})
-        wf = Workflow.objects.create(workspace=ws, owner=request.user, **d)
+            raise taken
+        try:
+            with (
+                transaction.atomic()
+            ):  # point de sauvegarde : l'échec d'une insertion concurrente ne casse pas la requête
+                wf = Workflow.objects.create(workspace=ws, owner=request.user, **d)
+        except IntegrityError:
+            # deux créations simultanées du même identifiant passent toutes deux le contrôle ci-dessus : la contrainte de base tranche
+            if Workflow.objects.filter(workspace=ws, slug=d["slug"]).exists():
+                raise taken from None
+            raise
         record("workflow.create", actor=request.user, workspace=ws, target=wf)
         return Response(WorkflowDetailSerializer(wf).data, status=201)
 

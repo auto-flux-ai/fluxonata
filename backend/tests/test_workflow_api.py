@@ -325,3 +325,43 @@ def test_the_visual_layout_of_the_schema_is_kept_as_drawn_by_the_editor_and_neve
     version = WorkflowVersion.objects.get(workflow__slug="visuel")
     assert version.graph["junctions"] == graph["junctions"] and version.graph["notes"] == graph["notes"]
     assert version.graph["edges"][0]["ui"]["route"] == [140, 90, 60]
+
+
+def test_creating_the_same_slug_twice_at_once_is_a_validation_error_not_a_500(ws, world, monkeypatch):
+    """Course : deux créations simultanées passent toutes deux le contrôle d'existence ; la contrainte de base tranche, la perdante reçoit
+    la même erreur 400 que si le contrôle l'avait vue (mesuré au test de charge : 8 requêtes sur 40 répondaient 500)."""
+    from django.db.models.query import QuerySet
+
+    base = "/api/v1/workspaces/team-a/workflows/"
+    c = client_for(world["designer"])
+    assert c.post(base, {"slug": "course", "name": "premier"}, format="json").status_code == 201
+
+    real_exists = QuerySet.exists
+    blind = {"left": 1}
+
+    def exists(self):
+        if self.model is Workflow and blind["left"]:
+            blind["left"] -= 1
+            return False  # seul le contrôle préalable ignore la création concurrente ; la revérification après l'échec voit la vérité
+        return real_exists(self)
+
+    monkeypatch.setattr(QuerySet, "exists", exists)
+    r = c.post(base, {"slug": "course", "name": "second"}, format="json")
+
+    assert r.status_code == 400 and "slug" in r.json()["error"]["details"]
+    assert Workflow.objects.filter(workspace=ws, slug="course").count() == 1
+    assert Workflow.objects.get(workspace=ws, slug="course").name == "premier"  # la première création est intacte
+
+
+def test_an_integrity_error_that_is_not_a_slug_collision_is_not_hidden(ws, world, monkeypatch):
+    """Non-déclenchement : seule une collision de slug devient un 400 ; toute autre erreur d'intégrité reste une erreur serveur visible."""
+    from django.db import IntegrityError
+
+    def boom(*args, **kwargs):
+        raise IntegrityError("autre contrainte")
+
+    monkeypatch.setattr(Workflow.objects, "create", boom)
+    c = client_for(world["designer"])
+    c.raise_request_exception = False
+    r = c.post("/api/v1/workspaces/team-a/workflows/", {"slug": "autre", "name": "x"}, format="json")
+    assert r.status_code == 500

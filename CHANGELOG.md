@@ -4,6 +4,14 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Correctifs : creation simultanee de workflow (400 au lieu de 500), connexions persistantes nginx vers l'API, en-tetes de securite sans doublon**
+
+- Workflows : la creation simultanee du meme identifiant renvoie 400 et non 500
+- nginx : connexions persistantes vers l'API (keepalive) pour ne plus epuiser les ports locaux
+- nginx : en-tetes de securite envoyes une seule fois sur les routes de l'API
+
+## Modifications
+
 **Securite : migration 0029 (defaut SQL), garde reseau des etapes SSH sur runner impose, verrou de connexion par compte**
 
 - Tests : restaurer la couverture de publication
