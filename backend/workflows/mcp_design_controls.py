@@ -448,7 +448,8 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
                 "create_control",
                 "Créer un contrôle personnalisé (brouillon)",
                 "Format exact : lisez d'abord get_authoring_guide (topic=controles). Crée le BROUILLON d'un contrôle de n'importe quel type "
-                "(`spec.mode` : group, repeat, items, choice). Non publié : une personne le publie.",
+                "(`spec.mode` : group, repeat, items, choice). Non publié : une personne le publie. Listes alimentées par un service dans des sous-champs : "
+                "`spec.slots` + `options_from` (et `slot_map` pour un contrôle imbriqué qui a des emplacements) : recette dans le guide.",
                 {
                     "slug": SLUG,
                     "name": txt,
@@ -476,7 +477,8 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
             spec_for(
                 "validate_control",
                 "Vérifier un contrôle",
-                "Sans rien écrire : problèmes d'une description de contrôle (`spec`), comme brouillon et pour la publication.",
+                "Sans rien écrire : problèmes d'une description de contrôle (`spec`), comme brouillon et pour la publication (y compris ses emplacements : "
+                "`slots`, `options_from`, et `slot_map` des contrôles imbriqués).",
                 {"spec": obj},
                 ["spec"],
             )
@@ -500,7 +502,8 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
                 "add_control_to_form",
                 "Ajouter un contrôle à un formulaire",
                 "Ajoute un contrôle de la bibliothèque (list_controls) à la fin d'une section du BROUILLON d'un formulaire (révision exigée). Publié : copie de sa dernière "
-                "version ; non publié : copie du brouillon (version 0.0.0, avec un avertissement). `field` : réglages du champ (label, required, layout, rules, source, sources, prefill…).",
+                "version ; non publié : copie du brouillon (version 0.0.0, avec un avertissement). `field` : réglages du champ (label, required, layout, rules, source, sources, prefill…). Un contrôle à emplacements (list_controls : `slots`) "
+                "exige `field.sources` : UNE lecture par emplacement du contrôle de premier niveau (ceux des contrôles imbriqués passent par eux).",
                 {"form": SLUG, "revision": rev, "control": SLUG, "key": txt, "section": txt, "field": obj},
                 ["form", "revision", "control"],
             ),

@@ -509,3 +509,63 @@ def test_the_listing_shows_the_slots_of_a_control_and_the_guide_gives_a_recipe_a
 
     sources = FORM_SLOTS_EXAMPLE["sections"][0]["fields"][0]["sources"]
     assert "q" in sources["reseau"]["params"] and "{site}" in sources["vlan"]["path"]
+
+
+# --- un contrôle imbriqué qui a des emplacements (slot_map) -----------------------------------------------------------------------
+
+
+def test_the_guide_teaches_nested_slots_with_a_validated_example_for_the_control_and_the_form():
+    from workflows.mcp_design_guide import FORM_NESTED_SLOTS_EXAMPLE
+
+    guided = guide("controles")
+    text = guided["guide"]
+    for needle in (
+        "CONTRÔLE IMBRIQUÉ QUI A DES EMPLACEMENTS",
+        "slot_map",
+        "nested_slots",
+        "form_control_nested_slots",
+        "TOUS",
+    ):
+        assert needle in text, needle
+    assert {"nested_slots"} <= set(guided["examples"]["controls"]) and "form_control_nested_slots" in guided["examples"]
+    assert formcontrols.check_spec(CONTROL_EXAMPLES["nested_slots"]) == {}
+    assert formengine.check_definition(FORM_NESTED_SLOTS_EXAMPLE) == {}
+    nested = CONTROL_EXAMPLES["nested_slots"]["parts"][1]
+    # le parent déclare les emplacements que l'imbriqué branche ; l'imbriqué n'a ni connexion ni chemin
+    assert set(nested["slot_map"]) == set(nested["control"]["spec"]["slots"])
+    assert set(nested["slot_map"].values()) <= set(CONTROL_EXAMPLES["nested_slots"]["slots"])
+    assert "connection" not in str(nested) and "sources" not in str(nested)
+
+
+def test_an_assistant_can_create_and_use_a_control_that_nests_another_one_with_slots(ws, c):
+    data = make(c, "machines", CONTROL_EXAMPLES["nested_slots"])
+    assert data["problems"] == {} if "problems" in data else True
+    listed = {x["slug"]: x for x in call(c, "list_controls")[1]["results"]}
+    assert listed["machines"]["slots"] == ["reseau", "vlan"]
+    form = new_form(c)
+    # seuls les emplacements du contrôle de premier niveau se relient (l'imbriqué passe par eux)
+    refused = call(c, "add_control_to_form", {"form": "cmd", "revision": form["revision"], "control": "machines"})
+    assert refused[0]["isError"] and "emplacements (reseau, vlan)" in str(refused[0])
+    plugged = {
+        "reseau": {"connection": "vcenter", "path": "/networks?q={q}", "params": ["q"]},
+        "vlan": {"connection": "netbox", "path": "/vlans"},
+    }
+    ok = call(
+        c,
+        "add_control_to_form",
+        {"form": "cmd", "revision": form["revision"], "control": "machines", "field": {"sources": plugged}},
+    )
+    assert not ok[0]["isError"], ok  # « reseau » prend « q » et son combobox est dans l'imbriqué : accepté
+
+
+def test_a_badly_plugged_nested_control_is_refused_with_a_message_pointing_at_slot_map(ws, c):
+    parts = CONTROL_EXAMPLES["nested_slots"]["parts"]
+    for broken in (
+        {k: v for k, v in parts[1].items() if k != "slot_map"},
+        {**parts[1], "slot_map": {"r": "reseau"}},
+        {**parts[1], "slot_map": {"r": "reseau", "v": "inconnu"}},
+    ):
+        spec = {**CONTROL_EXAMPLES["nested_slots"], "parts": [parts[0], broken]}
+        res = call(c, "validate_control", {"spec": spec})
+        assert res[1], res  # des problèmes sont rendus
+        assert "slot_map" in str(res[1]) or "emplacement" in str(res[1])

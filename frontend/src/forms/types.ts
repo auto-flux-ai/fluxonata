@@ -60,6 +60,8 @@ export interface FormField {
   prefill?: import("./controls").ControlPrefill;
   /** custom controls only: one reading of a service per slot of the control (each its own connection); the control carries none */
   sources?: Record<string, DataSource>;
+  /** a control nested in another: plugs each of its own slots into a slot of the parent control (the form reads the parent's slots only) */
+  slot_map?: Record<string, string>;
 }
 export interface FormSection { id?: string; title: string; description?: string; fields: FormField[] }
 export interface FormDefinition {

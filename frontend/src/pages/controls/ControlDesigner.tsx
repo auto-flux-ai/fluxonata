@@ -126,7 +126,10 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
                 ) : (
                   <ul className="cd-slots">
                     {Object.entries(slots).map(([n, sl]) => {
-                      const users = parts.filter((f) => f.options_from === n).map((f) => f.label || f.key);
+                      const users = [
+                        ...parts.filter((f) => f.options_from === n).map((f) => f.label || f.key),
+                        ...parts.filter((f) => f.slot_map && Object.values(f.slot_map).includes(n)).map((f) => `${f.label || f.key} (contrôle imbriqué)`),
+                      ];
                       return (
                         <li className="cd-slot" key={n}>
                           <code className="cd-slot-name">{n}</code>
@@ -228,7 +231,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
               subtitle={listy ? "On dessine une seule fois l'option et ses enfants : toutes les options de la liste en sont la répétition, avec leurs propres valeurs." : "Les champs réunis par ce contrôle, avec leurs conditions, règles et calculs."}>
               {listy && <p className="cd-root" role="note"><FormIcon name={cfg.mode === "items" ? "boxes" : "list2"} size={18} /> <strong>Une option</strong> (libellé et valeur) <span className="cd-root-a">ouvre ces champs enfants :</span></p>}
               {table && <p><button type="button" onClick={() => setAdvanced(false)}><IconLabel icon="datagrid">Retour à l'éditeur de colonnes</IconLabel></button></p>}
-              <div className={`cd-editor${listy ? " cd-children" : ""}`}><DefinitionEditor control slots={cfg.slots} selfSlug={slug} def={row} onChange={onRow} edit={edit} schema={undefined} connections={[]} /></div>
+              <div className={`cd-editor${listy ? " cd-children" : ""}`}><DefinitionEditor control slots={cfg.slots} onSlots={setSlots} selfSlug={slug} def={row} onChange={onRow} edit={edit} schema={undefined} connections={[]} /></div>
             </Panel>
           )}
         </fieldset>

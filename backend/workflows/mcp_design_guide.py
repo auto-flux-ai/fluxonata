@@ -3,6 +3,8 @@
 Constaté avec Claude Code réel : sans ce guide, l'assistant devine ces formats d'après les messages d'erreur du serveur. Les exemples ci-dessous
 sont VALIDÉS par les vrais contrôles dans `tests/test_mcp_design_guide.py` (ils ne peuvent pas dériver) ; les listes de types viennent du code."""
 
+import copy
+
 from django.conf import settings
 
 from triggers import formcss, formengine
@@ -566,6 +568,28 @@ CONTROL_GROUP = {
         {"key": "ville", "label": "Ville", "type": "text", "layout": {"row": 2, "col": 1, "span": 12}},
     ],
 }
+# un petit contrôle réutilisable qui a deux emplacements : placé dans un autre contrôle, il les branche sur ceux de son parent (`slot_map`)
+CONTROL_CARD = {
+    "version": 1,
+    "mode": "group",
+    "slots": {"r": {"label": "Réseau"}, "v": {"label": "VLAN"}},
+    "parts": [
+        {
+            "key": "reseau",
+            "label": "Réseau",
+            "type": "combobox",
+            "options_from": "r",
+            "layout": {"row": 1, "col": 1, "span": 6},
+        },
+        {
+            "key": "vlan",
+            "label": "VLAN",
+            "type": "select",
+            "options_from": "v",
+            "layout": {"row": 1, "col": 7, "span": 6},
+        },
+    ],
+}
 CONTROL_EXAMPLES = {
     "group": CONTROL_GROUP,
     "repeat": {
@@ -669,6 +693,38 @@ CONTROL_EXAMPLES = {
             },
         ],
     },
+    # un contrôle qui en contient un autre ayant des emplacements : `slot_map` {emplacement de l'imbriqué: emplacement de CE contrôle} ; le formulaire
+    # ne relie que les emplacements du contrôle de premier niveau (`reseau`, `vlan`), jamais ceux de l'imbriqué
+    "nested_slots": {
+        "version": 1,
+        "mode": "repeat",
+        "row_label": "Machine",
+        "add_label": "Ajouter une machine",
+        "slots": {"reseau": {"label": "Réseau"}, "vlan": {"label": "VLAN"}},
+        "parts": [
+            {
+                "key": "nom",
+                "label": "Nom",
+                "type": "text",
+                "required": True,
+                "layout": {"row": 1, "col": 1, "span": 12},
+            },
+            {
+                "key": "carte",
+                "label": "Carte réseau",
+                "type": "custom",
+                "layout": {"row": 2, "col": 1, "span": 12},
+                "slot_map": {"r": "reseau", "v": "vlan"},
+                "control": {
+                    "ref": "carte-reseau",
+                    "version": "1.0.0",
+                    "name": "Carte réseau",
+                    "icon": "link",
+                    "spec": CONTROL_CARD,
+                },
+            },
+        ],
+    },
     "slots": {
         "version": 1,
         "mode": "repeat",
@@ -737,6 +793,18 @@ FORM_SLOTS_EXAMPLE = {
             ],
         }
     ],
+}
+
+# Idem avec un contrôle qui en contient un autre ayant des emplacements : le formulaire ne relie que les emplacements du contrôle de premier niveau.
+FORM_NESTED_SLOTS_EXAMPLE = copy.deepcopy(FORM_SLOTS_EXAMPLE)
+_nested_field: dict = FORM_NESTED_SLOTS_EXAMPLE["sections"][0]["fields"][0]  # type: ignore[index]
+_nested_field.update(key="machines", label="Machines")
+_nested_field["control"] = {
+    "ref": "machines",
+    "version": "1.0.0",
+    "name": "Machines",
+    "icon": "custom",
+    "spec": CONTROL_EXAMPLES["nested_slots"],
 }
 _RAW_CSS = '.fb-field { margin-bottom: 8px; }\n[data-key="total"] { font-weight: 700; }'
 FORM_FULL_EXAMPLE = {
@@ -953,7 +1021,7 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "graphiques": ("form_chart", "guided"),
     "tableaux_de_bord": ("dashboard",),
     "form": ("form", "form_full", "form_rules", "form_source"),
-    "controles": ("controls", "form_control_slots"),
+    "controles": ("controls", "form_control_slots", "form_control_nested_slots"),
     "action": ("action",),
     "ansible": ("ansible_action", "other_nodes"),
     "skill": ("skill",),
@@ -1283,21 +1351,25 @@ def guide(topic: str, workspace=None) -> dict:
             "`repeat` : les mêmes `parts` répétés ; la valeur est une LISTE d'objets (lignes de commande, invités…) ; `min`, `max` (50 au plus), `row_label`, `add_label`, `display` (`cards` ou `table` : une colonne par sous-champ) et, en tableau, `totals` (clés de colonnes numériques à totaliser). "
             "`items` : cases à cocher parmi `items` [{value, label, parts?, group?, disabled?}] ; chaque case cochée ouvre ses `parts` de détail ; `min`, `max`, `display` (`list`, `dropdown` ou `dual` : liste double, avec `available_label` / `chosen_label`) ; `items_editable: true` laisse le FORMULAIRE fixer les choix. "
             "`choice` : un seul choix parmi `items`, avec `display` `select`, `radio` ou `dropdown` ; chaque option peut ouvrir ses `parts` de détail ; la valeur est le `value` choisi, ou {value, …détails} s'il y a des détails. "
-            "SOUS-CHAMPS (`parts`, 30 au plus) : champs ordinaires {key, label, type, required?, layout?, rules?, compute?, min?, max?, options?…} de type text, textarea, number, email, date, select, radio, checkbox, checkbox_list ou `custom` (un AUTRE contrôle imbriqué, 3 niveaux au plus ; jamais le contrôle lui-même, à aucun niveau : l'écriture est refusée : "
+            "SOUS-CHAMPS (`parts`, 30 au plus) : champs ordinaires {key, label, type, required?, layout?, rules?, compute?, min?, max?, options?…} de type text, textarea, number, email, date, select, radio, checkbox, checkbox_list ou `custom` (un AUTRE contrôle imbriqué, 3 niveaux au plus ; jamais le contrôle lui-même, à aucun niveau : l'écriture est refusée ; s'il a des emplacements, ajoutez `slot_map`, voir « CONTRÔLE IMBRIQUÉ » plus bas : "
             "{key, type:\"custom\", control:{ref, version, name, icon, spec}} — `ref`/`version` d'un contrôle de list_controls, `spec` recopié) ; blocs de mise en page heading, paragraph, divider. Pas de liste dynamique ni de tableau dans un sous-champ : un sous-champ `select` ou `radio` peut en revanche prendre ses options d'un EMPLACEMENT du contrôle (`options_from`, voir plus bas). Dans `items` et `choice`, la clé `value` est réservée. "
             "Les sous-champs se placent sur la grille de 12 colonnes (`layout` {row, col, span, height?}), ont leurs règles (`rules`) et leurs valeurs calculées (`compute`), exactement comme les champs d'un formulaire. "
             "UN CONTRÔLE N'APPELLE JAMAIS UN SERVICE (il sert à plusieurs formulaires) : `dynamic: true` signifie que ses options sont fournies par le FORMULAIRE qui l'utilise, dont le champ porte alors `source` (liste dynamique, topic `listes`) ; "
             "le champ du formulaire peut aussi porter `prefill` {connection, path, value_path?, params?} pour pré-remplir tout le contrôle depuis un service. "
             "LISTES ALIMENTÉES PAR UN SERVICE — QUEL MÉCANISME ? 1) options fixes → `options` (ou `items` du contrôle) ; 2) TOUTES les options d'un contrôle `items`/`choice` viennent d'un service → `dynamic: true` dans le contrôle + `source` sur le champ du formulaire ; "
-            "3) une liste DANS UN SOUS-CHAMP (ligne répétée, groupe, détails d'une option), éventuellement de plusieurs services différents (vCenter, NetBox…) → EMPLACEMENTS (recette ci-dessous) ; 4) plus de 200 éléments ou besoin de chercher → emplacement avec `q` et sous-champ `combobox`. "
+            "3) une liste DANS UN SOUS-CHAMP (ligne répétée, groupe, détails d'une option), éventuellement de plusieurs services différents (vCenter, NetBox…) → EMPLACEMENTS (recette ci-dessous), y compris dans un contrôle imbriqué (`slot_map`) ; 4) plus de 200 éléments ou besoin de chercher → emplacement avec `q` et sous-champ `combobox`. "
             "EMPLACEMENTS — RECETTE EN 4 ÉTAPES (exemple complet et validé : `examples.controls.slots` puis `examples.form_control_slots`). "
             "ÉTAPE 1, dans le contrôle (create_control) : `slots` {nom: {label?}} — nom en minuscules, chiffres et _, 10 au plus ; AUCUNE connexion ni chemin dans le contrôle (il sert à plusieurs formulaires). "
             "ÉTAPE 2, dans le contrôle : chaque sous-champ concerné prend `options_from: <nom>` SANS `options` ; type `select` ou `radio` (liste chargée une fois), ou `combobox` (« liste avec recherche », seulement avec `options_from`). Un `combobox` sans `options_from` est refusé. "
+            "CONTRÔLE IMBRIQUÉ QUI A DES EMPLACEMENTS (exemples validés : `examples.controls.nested_slots` puis `examples.form_control_nested_slots`) : le contrôle PARENT déclare SES `slots`, et le sous-champ `custom` qui contient l'autre contrôle ajoute `slot_map` {emplacement du contrôle imbriqué: emplacement du PARENT} — "
+            "TOUS les emplacements de l'imbriqué doivent y figurer, chacun relié à un emplacement DÉCLARÉ par le parent (plusieurs peuvent viser le même). L'imbriqué n'appelle rien et n'a aucune source : le formulaire ne relie QUE les emplacements du contrôle de premier niveau (`sources` du champ du formulaire), la lecture d'un emplacement alimente alors tous les sous-champs qui y sont reliés, à tous les niveaux (3 au plus). "
+            'Recette : 1) get_control du contrôle à imbriquer (ses `slots` et leurs libellés) ; 2) dans le parent, déclarez un emplacement par emplacement de l\'imbriqué (mêmes noms si possible) ; 3) ajoutez le sous-champ {key, type:"custom", control:{ref, version, name, icon, spec recopié}, slot_map:{...}} ; 4) validate_control ; 5) puis les étapes 3 et 4 ci-dessous pour le parent. '
+            "La recherche à la frappe traverse l'imbriqué : si la lecture du parent contient `q`, TOUS les sous-champs reliés à cet emplacement, y compris dans l'imbriqué, doivent être des `combobox`. Les valeurs choisies dans l'imbriqué sont revérifiées comme les autres. "
             "ÉTAPE 3, dans le formulaire (add_control_to_form, `field: {sources: {...}}`) : `sources` {nom: lecture}, UNE lecture par emplacement déclaré, chacune avec SA connexion : {connection, path (commence par « / »), items_path?, value_path?, label_path?, params?…} (mêmes clés qu'une liste dynamique, topic `listes`). "
             "ÉTAPE 4 : validate_form {definition, workflow?} jusqu'à zéro problème, puis dites à la personne quelles connexions elle doit avoir (type « Service HTTP »). "
             'RECHERCHE À LA FRAPPE : mettez `{q}` dans le chemin ET "q" dans `params` (ex. path "/api/networks?q={q}", params ["q"]) : le sous-champ relié DOIT alors être un `combobox`, et le serveur est interrogé 300 ms après la dernière frappe. Sans `q`, la lecture se fait une fois pour toutes les lignes (un `combobox` filtre alors localement les 200 premières options). '
             "AUTRES PARAMÈTRES : `{champ}` désigne un champ de PREMIER NIVEAU du formulaire (ex. `{site}`), jamais une valeur d'une autre ligne ; tant qu'il est vide, rien n'est appelé. "
-            "REFUSÉ PAR LE SERVEUR (message précis, rien n'est écrit) : emplacement déclaré mais non relié dans `sources` (« Emplacement non relié ») ; source dont le nom n'est pas un emplacement ; `options_from` vers un emplacement non déclaré ; `options_from` avec `options` ; `options_from` sur un autre type que select/radio/combobox ; `q` dans une lecture dont un sous-champ relié n'est pas un `combobox` ; `sources` sans `slots` ; `source`/`prefill`/`sources` dans un sous-champ ; emplacements dans un contrôle imbriqué ; plus de 10 emplacements. "
+            "REFUSÉ PAR LE SERVEUR (message précis, rien n'est écrit) : emplacement déclaré mais non relié dans `sources` (« Emplacement non relié ») ; source dont le nom n'est pas un emplacement ; `options_from` vers un emplacement non déclaré ; `options_from` avec `options` ; `options_from` sur un autre type que select/radio/combobox ; `q` dans une lecture dont un sous-champ relié n'est pas un `combobox` ; `sources` sans `slots` ; `source`/`prefill`/`sources` dans un sous-champ ; un contrôle imbriqué qui a des emplacements sans `slot_map`, avec un `slot_map` incomplet, avec un emplacement inconnu de l'imbriqué ou une cible que le parent ne déclare pas, ou `slot_map` sur un champ de formulaire ou sur un imbriqué sans emplacement ; plus de 10 emplacements. "
             "Sur un formulaire public, une valeur que l'emplacement n'a pas réellement proposé (une des recherches de l'heure) est refusée : « Choix non proposé, rechargez la liste ». Une liste lue par un service est montrée à toute personne qui remplit le formulaire : pas de données confidentielles sur un formulaire public. Maximum 200 options par lecture, coupées sans erreur. "
             "MÉTHODE : list_controls → get_control si l'un convient → sinon create_control → validate_control jusqu'à zéro problème → add_control_to_form (réglages du champ dans `field` : label, required, layout, rules, source, prefill…) → validate_form {definition, workflow?}. "
             "Dites dans votre réponse quels contrôles vous avez créés, lesquels restent à PUBLIER par une personne et pourquoi vous n'avez pas réutilisé un contrôle existant."
@@ -1342,6 +1414,7 @@ def guide(topic: str, workspace=None) -> dict:
         "form_full": FORM_FULL_EXAMPLE,
         "controls": CONTROL_EXAMPLES,
         "form_control_slots": FORM_SLOTS_EXAMPLE,
+        "form_control_nested_slots": FORM_NESTED_SLOTS_EXAMPLE,
         "form_rules": FORM_RULES_EXAMPLE,
         "form_chart": FORM_CHART_EXAMPLE,
         "action": ACTION_EXAMPLE,

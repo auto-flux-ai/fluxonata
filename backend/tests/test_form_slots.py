@@ -128,7 +128,7 @@ def test_a_badly_declared_slot_or_sub_field_is_refused(spec):
     assert formcontrols.check_spec(spec) != {}
 
 
-def test_a_sub_field_never_reads_a_service_and_a_nested_control_has_no_slot():
+def test_a_sub_field_never_reads_a_service_and_a_nested_control_must_plug_its_slots():
     part = {"key": "x", "label": "X", "type": "select", "sources": SOURCES}
     assert formcontrols.check_spec(spec_with(parts=[part])) != {}
     nested = {
@@ -137,7 +137,9 @@ def test_a_sub_field_never_reads_a_service_and_a_nested_control_has_no_slot():
         "type": "custom",
         "control": {"ref": "in", "version": "1.0.0", "name": "N", "spec": SLOTTED},
     }
-    assert formcontrols.check_spec({"version": 1, "mode": "group", "parts": [nested]}) != {}
+    assert (
+        formcontrols.check_spec({"version": 1, "mode": "group", "parts": [nested]}) != {}
+    )  # slots not plugged into the parent's
 
 
 def test_the_form_must_plug_every_slot_and_only_the_declared_ones():
@@ -416,3 +418,120 @@ def test_only_what_a_search_really_returned_is_accepted(search_form):
     ask(search_form, "reseau", {"q": "1"})
     assert lookups.process_one("w1")
     assert send("net-1").status_code == 201
+
+
+# --- un contrôle imbriqué reçoit les emplacements de son parent (slot_map) ------------------------------------------------------
+
+
+CHILD = {
+    "version": 1,
+    "mode": "group",
+    "slots": {"r": {"label": "Réseau"}},
+    "parts": [{"key": "reseau", "label": "Réseau", "type": "select", "options_from": "r"}],
+}
+
+
+def nested_part(spec=None, slot_map=None, key="net"):
+    return {
+        "key": key,
+        "label": "Réseau",
+        "type": "custom",
+        "control": {"ref": "enfant", "version": "1.0.0", "name": "Enfant", "spec": spec or CHILD},
+        "slot_map": {"r": "reseau"} if slot_map is None else slot_map,
+    }
+
+
+def parent(*parts, slots=None, mode="repeat"):
+    return {
+        "version": 1,
+        "mode": mode,
+        "slots": slots or {"reseau": {"label": "Réseau"}, "vlan": {}},
+        "parts": [
+            {"key": "nom", "label": "Nom", "type": "text"},
+            *parts,
+            {"key": "vlan", "label": "VLAN", "type": "select", "options_from": "vlan"},
+        ],
+    }
+
+
+NESTED = parent(nested_part())
+
+
+def test_a_nested_control_plugs_its_slots_into_those_of_its_parent_and_the_form_reads_the_parent_ones_only():
+    assert formcontrols.check_spec(NESTED) == {}
+    assert (
+        problems(field(NESTED, sources=SOURCES)) == {}
+    )  # one reading per slot of the parent (the nested ones come through it)
+    unplugged = {k: v for k, v in SOURCES.items() if k != "reseau"}
+    assert problems(field(NESTED, sources=unplugged)) != {}  # the parent slot it feeds must be read by the form
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {k: v for k, v in nested_part().items() if k != "slot_map"},  # slots left unplugged
+        nested_part(slot_map={}),  # nothing plugged
+        nested_part(slot_map={"r": "inconnu"}),  # a slot the parent does not declare
+        nested_part(slot_map={"r": "reseau", "autre": "vlan"}),  # a slot the nested control does not have
+        nested_part(slot_map={"r": 3}),
+        nested_part(slot_map=["r"]),
+        nested_part(
+            spec={**CHILD, "slots": {}, "parts": [{"key": "x", "label": "X", "type": "text"}]}
+        ),  # nothing to plug
+    ],
+)
+def test_a_badly_plugged_nested_control_is_refused(part):
+    assert formcontrols.check_spec(parent(part)) != {}
+
+
+def test_the_plugging_belongs_to_a_nested_control_never_to_a_form_field():
+    assert problems({**field(NESTED, sources=SOURCES), "slot_map": {"r": "reseau"}}) != {}
+    assert problems({**field(CHILD, sources={"r": SOURCES["reseau"]}), "slot_map": {"r": "r"}}) != {}
+
+
+def test_a_search_through_a_nested_control_needs_a_search_box_there_too():
+    typed = {**SOURCES, "reseau": reading("vcenter", "/networks?q={q}", params=["q"])}
+    assert problems(field(NESTED, sources=typed)) != {}  # the nested drop-down would never send the typed text
+    box = {**CHILD, "parts": [{"key": "reseau", "label": "Réseau", "type": "combobox", "options_from": "r"}]}
+    assert problems(field(parent(nested_part(box)), sources=typed)) == {}
+
+
+def test_two_levels_of_nesting_keep_routing_to_the_slot_of_the_form_field():
+    inner = {
+        **CHILD,
+        "slots": {"z": {}},
+        "parts": [{"key": "reseau", "label": "R", "type": "select", "options_from": "z"}],
+    }
+    middle = {"version": 1, "mode": "group", "slots": {"r": {}}, "parts": [nested_part(inner, {"z": "r"}, key="bas")]}
+    top = parent(nested_part(middle, {"r": "reseau"}, key="milieu"))
+    assert formcontrols.check_spec(top) == {}
+    assert problems(field(top, sources=SOURCES)) == {}
+    picks = formcontrols.slot_picks(field(top), [{"nom": "a", "milieu": {"bas": {"reseau": "net-1"}}, "vlan": "v10"}])
+    assert sorted(picks) == [("reseau", "net-1"), ("vlan", "v10")]
+
+
+def test_the_values_of_a_nested_control_are_collected_per_slot_of_the_form_field():
+    rows = [
+        {"nom": "a", "net": {"reseau": "net-1"}, "vlan": "v10"},
+        {"nom": "b", "net": {"reseau": "net-2"}},
+        {"nom": "c", "net": {"reseau": ""}},  # empty: nothing to check
+        {"nom": "d", "net": "pas un objet"},
+    ]
+    picks = formcontrols.slot_picks(field(NESTED, sources=SOURCES), rows)
+    assert sorted(picks) == [("reseau", "net-1"), ("reseau", "net-2"), ("vlan", "v10")]
+
+
+@pytest.fixture
+def nested_form(world, server):
+    return build(world, server, field(NESTED, sources=SOURCES))
+
+
+def test_a_value_picked_in_a_nested_control_must_have_been_offered_by_the_parent_slot(nested_form):
+    row = {"nom": "a", "net": {"reseau": "net-1"}, "vlan": "v10"}
+    assert submit(nested_form, [row]).status_code == 400  # nothing loaded: nothing accepted
+    load_both(nested_form)
+    assert submit(nested_form, [row]).status_code == 201
+    refused = submit(nested_form, [{**row, "net": {"reseau": "net-99"}}])
+    assert refused.status_code == 400 and "Choix non proposé" in refused.content.decode()
+    # a value of the other slot is no network
+    assert submit(nested_form, [{**row, "net": {"reseau": "v10"}}]).status_code == 400

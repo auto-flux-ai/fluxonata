@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Controles personnalises : un controle imbrique recoit les emplacements de son parent (slot_map), MCP et documentation**
+
+- Controles personnalises : un controle imbriqué recoit les emplacements de son parent (slot_map)
+
+## Modifications
+
 **Controles personnalises : recherche a la frappe dans les emplacements, onglet Emplacements, fenetre Service en onglets, guide MCP**
 
 - Controles personnalises : recherche a la frappe dans les emplacements, onglet Emplacements, fenetre Service en onglets, MCP guide

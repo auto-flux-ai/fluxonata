@@ -66,6 +66,117 @@ SPEC = {
 }
 
 
+# contrôle imbriqué : une « carte réseau » a ses deux emplacements (r, v), branchés sur ceux de la machine qui la contient (reseau, vlan)
+CARD = {
+    "version": 1,
+    "mode": "group",
+    "slots": {"r": {"label": "Réseau"}, "v": {"label": "VLAN"}},
+    "parts": [
+        {
+            "key": "reseau",
+            "label": "Réseau",
+            "type": "combobox",
+            "options_from": "r",
+            "placeholder": "Tapez pour chercher…",
+            "layout": {"row": 1, "col": 1, "span": 6},
+        },
+        {
+            "key": "vlan",
+            "label": "VLAN",
+            "type": "select",
+            "options_from": "v",
+            "layout": {"row": 1, "col": 7, "span": 6},
+        },
+    ],
+}
+MACHINES = {
+    "version": 1,
+    "mode": "repeat",
+    "row_label": "Machine",
+    "add_label": "Ajouter une machine",
+    "slots": {"reseau": {"label": "Réseau (hyperviseur)"}, "vlan": {"label": "VLAN (référentiel réseau)"}},
+    "parts": [
+        {
+            "key": "nom",
+            "label": "Nom de la machine",
+            "type": "text",
+            "required": True,
+            "layout": {"row": 1, "col": 1, "span": 12},
+        },
+        {
+            "key": "carte",
+            "label": "Carte réseau",
+            "type": "custom",
+            "layout": {"row": 2, "col": 1, "span": 12},
+            "slot_map": {"r": "reseau", "v": "vlan"},
+            "control": {
+                "ref": "carte-reseau",
+                "version": "1.0.0",
+                "name": "Carte réseau",
+                "icon": "link",
+                "spec": CARD,
+            },
+        },
+    ],
+}
+NESTED_FORM = "parc-de-machines"
+
+
+def nested_definition() -> dict:
+    """Le formulaire ne relie que les emplacements du contrôle de premier niveau : l'imbriqué passe par eux."""
+    return {
+        "version": 1,
+        "sections": [
+            {
+                "id": "s1",
+                "title": "Parc de machines",
+                "description": "Chaque machine contient une « carte réseau » : un contrôle imbriqué dont les listes sont alimentées par le contrôle parent.",
+                "fields": [
+                    {
+                        "key": "site",
+                        "type": "select",
+                        "label": "Site",
+                        "required": True,
+                        "options": [{"value": "paris", "label": "Paris"}, {"value": "lyon", "label": "Lyon"}],
+                        "layout": {"row": 1, "col": 1, "span": 4},
+                    },
+                    {
+                        "key": "machines",
+                        "type": "custom",
+                        "label": "Machines",
+                        "layout": {"row": 2, "col": 1, "span": 12},
+                        "control": {
+                            "ref": "machines-reseau",
+                            "version": "1.0.0",
+                            "name": "Machines et cartes réseau",
+                            "icon": "custom",
+                            "spec": copy.deepcopy(MACHINES),
+                        },
+                        "sources": {
+                            "reseau": {
+                                "connection": "vcenter-demo",
+                                "path": "/reseaux?q={q}",
+                                "params": ["q"],
+                                "items_path": "data.rows",
+                                "value_path": "id",
+                                "label_path": "name",
+                            },
+                            "vlan": {
+                                "connection": "netbox-demo",
+                                "path": "/vlans?site={site}",
+                                "params": ["site"],
+                                "items_path": "results",
+                                "value_path": "id",
+                                "label_path": "name",
+                            },
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+
+
 def definition() -> dict:
     return {
         "version": 1,
@@ -151,6 +262,49 @@ def graph() -> dict:
     }
 
 
+NESTED_CONTROLS = (
+    (
+        "carte-reseau",
+        "Carte réseau",
+        CARD,
+        "Contrôle réutilisable à deux emplacements (réseau, VLAN) : placé dans un autre contrôle, il les branche sur ceux de son parent.",
+    ),
+    (
+        "machines-reseau",
+        "Machines et cartes réseau",
+        MACHINES,
+        "Lignes de machines, chacune avec une carte réseau (contrôle imbriqué) : les listes de la carte viennent des emplacements de ce contrôle.",
+    ),
+)
+
+
+def ensure_control(ws, owner, slug: str, name: str, spec: dict, description: str) -> None:
+    """Crée le contrôle et sa version 1.0.0 s'ils n'existent pas (idempotent)."""
+    control, _ = Control.objects.get_or_create(
+        workspace=ws,
+        slug=slug,
+        defaults={
+            "name": name,
+            "description": description,
+            "folder": FOLDER,
+            "owner": owner,
+            "draft_spec": copy.deepcopy(spec),
+            "tags": ["emplacements", "démo"],
+        },
+    )
+    if not control.versions.exists():
+        ControlVersion.objects.create(
+            control=control,
+            version="1.0.0",
+            name=control.name,
+            icon=control.icon,
+            spec=copy.deepcopy(control.draft_spec),
+            digest=formservice.digest(control.draft_spec),
+            changelog="Exemple des emplacements d'un contrôle imbriqué",
+            created_by=owner,
+        )
+
+
 class Command(BaseCommand):
     help = "Crée, dans l'espace « vitrine », l'exemple des emplacements de source (données fictives, idempotent)."
 
@@ -181,7 +335,12 @@ class Command(BaseCommand):
                     "secret": secret,
                 },
             )
-        problems = formcontrols.check_spec(SPEC) or formengine.check_definition(definition())
+        problems = (
+            formcontrols.check_spec(SPEC)
+            or formcontrols.check_spec(MACHINES)
+            or formengine.check_definition(definition())
+            or formengine.check_definition(nested_definition())
+        )
         if problems:
             raise CommandError(f"Exemple invalide : {problems}")
         control, _ = Control.objects.get_or_create(
@@ -207,6 +366,20 @@ class Command(BaseCommand):
                 changelog="Exemple des emplacements de source",
                 created_by=owner,
             )
+        for slug, name, spec, desc in NESTED_CONTROLS:
+            ensure_control(ws, owner, slug, name, spec, desc)
+        Form.objects.get_or_create(
+            workspace=ws,
+            slug=NESTED_FORM,
+            defaults={
+                "name": "Parc de machines (contrôle imbriqué)",
+                "description": "Un contrôle dans un contrôle : la carte réseau de chaque machine reçoit ses listes de la machine.",
+                "folder": FOLDER,
+                "owner": owner,
+                "draft_definition": nested_definition(),
+                "tags": ["emplacements", "démo"],
+            },
+        )
         form, _ = Form.objects.get_or_create(
             workspace=ws,
             slug=FORM,

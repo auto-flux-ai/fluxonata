@@ -23,15 +23,28 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia;
 });
 
-function show(slots?: Record<string, { label?: string }>) {
-  api.mockImplementation(async () => ({ results: [] }));
+const CARD = {
+  slug: "carte",
+  name: "Carte réseau",
+  description: "",
+  icon: "custom",
+  published: {
+    version: "1.0.0",
+    name: "Carte réseau",
+    icon: "custom",
+    spec: { version: 1, mode: "group", slots: { r: { label: "Réseau" }, vlan: {} }, parts: [{ key: "x", label: "X", type: "select", options_from: "r" }] },
+  },
+};
+
+function show(slots?: Record<string, { label?: string }>, onSlots?: (s: Record<string, { label?: string }>) => void) {
+  api.mockImplementation(async () => ({ results: [CARD] }));
   const onChange = vi.fn<(d: FormDefinition) => void>();
   const ctx = { workspace: { slug: "team-a" }, can: () => true } as unknown as Ctx;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AppContext.Provider value={ctx}>
         <MemoryRouter>
-          <DefinitionEditor control slots={slots} def={emptyDefinition()} onChange={onChange} edit schema={undefined} connections={[]} />
+          <DefinitionEditor control slots={slots} onSlots={onSlots} def={emptyDefinition()} onChange={onChange} edit schema={undefined} connections={[]} />
         </MemoryRouter>
       </AppContext.Provider>
     </QueryClientProvider>,
@@ -52,5 +65,14 @@ describe("palette d'un contrôle : « Liste avec recherche »", () => {
     const added = onChange.mock.calls.at(-1)?.[0].sections[0]?.fields.at(-1);
     expect(added).toMatchObject({ type: "combobox", options_from: "reseau" });
     expect(added?.options).toBeUndefined();
+  });
+
+  it("ajouter un contrôle qui a des emplacements les relie à ceux du contrôle, en déclarant ceux qui manquent", async () => {
+    const onSlots = vi.fn();
+    const onChange = show({ r: { label: "Réseau" } }, onSlots);
+    fireEvent.click(await screen.findByRole("button", { name: /Carte réseau/ }));
+    const added = onChange.mock.calls.at(-1)?.[0].sections[0]?.fields.at(-1);
+    expect(added).toMatchObject({ type: "custom", slot_map: { r: "r", vlan: "vlan" } });
+    expect(onSlots).toHaveBeenCalledWith({ r: { label: "Réseau" }, vlan: {} });
   });
 });

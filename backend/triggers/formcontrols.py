@@ -84,11 +84,25 @@ ICON_RE = re.compile(r"^[A-Za-z0-9_]{1,40}$")
 VERSION_RE = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
 
 
+_PLACEHOLDER = {"connection": "-", "path": "/"}  # stands for the reading the form plugs into a slot of a nested control
+
+
 def _plain(part):
-    """A sub-field that takes its options from a slot has none of its own: for the engine it is a text, and the values the slot really
-    offered are checked apart (`slot_picks`)."""
-    if isinstance(part, dict) and "options_from" in part:
+    """What the engine validates for a sub-field that depends on a slot. A sub-field that takes its options from a slot has none of its
+    own: for the engine it is a text, and the values the slot really offered are checked apart (`slot_picks`). A nested control whose
+    slots are plugged into those of its parent (`slot_map`) is read like a form field that has its readings: the parent's slots carry
+    the real ones, the engine only needs to know that every slot of the nested control is filled."""
+    if not isinstance(part, dict):
+        return part
+    if "options_from" in part:
         return {**{k: v for k, v in part.items() if k not in ("options_from", "options")}, "type": "text"}
+    if "slot_map" in part:
+        rest = {k: v for k, v in part.items() if k != "slot_map"}
+        nested = (part.get("control") or {}).get("spec") if isinstance(part.get("control"), dict) else None
+        slots = nested.get("slots") if isinstance(nested, dict) else None
+        if isinstance(part["slot_map"], dict) and isinstance(slots, dict):
+            rest["sources"] = {n: dict(_PLACEHOLDER) for n in slots}
+        return rest
     return part
 
 
@@ -105,16 +119,53 @@ def slot_keys(spec) -> dict[str, str]:
     return {p["key"]: p["options_from"] for p in subs if isinstance(p, dict) and isinstance(p.get("options_from"), str)}
 
 
-def slot_picks(field: dict, value) -> list[tuple[str, str]]:
-    """(slot, value) of every sub-field of a control value that takes its options from a slot: what must have been offered."""
-    keys = slot_keys((field.get("control") or {}).get("spec"))
-    if not keys:
+def _subs(spec) -> list[dict]:
+    """Every sub-field of a control: the shared ones and those the options open."""
+    if not isinstance(spec, dict):
+        return []
+    subs = [*spec.get("parts", []), *(p for o in spec.get("items", []) for p in (o or {}).get("parts", []))]
+    return [p for p in subs if isinstance(p, dict)]
+
+
+def _nested(spec) -> list[dict]:
+    """The nested controls that take their slots from this control (`slot_map`)."""
+    return [p for p in _subs(spec) if isinstance(p.get("control"), dict) and isinstance(p.get("slot_map"), dict)]
+
+
+def slot_picks(field: dict, value, route=None) -> list[tuple[str, str]]:
+    """(slot, value) of every sub-field of a control value that takes its options from a slot, at any depth of nested controls: what must
+    have been offered. `route` turns a slot of a nested control into the slot of the form field that really offers it."""
+    spec = (field.get("control") or {}).get("spec")
+    keys = slot_keys(spec)
+    nested = _nested(spec)
+    if not keys and not nested:
         return []
     rows = value if isinstance(value, list) else [value]
     out = []
     for row in rows:
-        if isinstance(row, dict):
-            out += [(slot, str(row[k])) for k, slot in keys.items() if row.get(k) not in (None, "")]
+        if not isinstance(row, dict):
+            continue
+        out += [
+            ((route or (lambda n: n))(slot), str(row[k])) for k, slot in keys.items() if row.get(k) not in (None, "")
+        ]
+        for n in nested:
+            if row.get(n.get("key")) not in (None, ""):
+                out += slot_picks(n, row[n["key"]], _compose(n["slot_map"], route))
+    return out
+
+
+def _compose(slot_map: dict, route):
+    """A slot of the nested control -> its slot in the parent -> (through `route`) the slot of the form field."""
+    return lambda name: (route or (lambda n: n))(slot_map.get(name, name))
+
+
+def plugged_parts(spec, slot: str) -> list[dict]:
+    """The sub-fields plugged into a slot, at any depth: directly (`options_from`) or through a nested control (`slot_map`)."""
+    out = [p for p in _subs(spec) if p.get("options_from") == slot]
+    for n in _nested(spec):
+        for child, parent in n["slot_map"].items():
+            if parent == slot:
+                out += plugged_parts(n["control"].get("spec"), child)
     return out
 
 
@@ -180,8 +231,15 @@ def _check_parts(parts, mode: str, path: str, *, key_reserved: bool) -> dict[str
                 "Un sous-champ ne lit pas de service : seul le champ de premier niveau du formulaire le peut "
                 "(un sous-champ se relie à un emplacement du contrôle avec « options_from »)."
             )
-        elif isinstance(part.get("control"), dict) and (part["control"].get("spec") or {}).get("slots"):
-            out[f"{path}.{i}"] = "Un contrôle imbriqué n'a pas d'emplacement de source."
+        elif (
+            isinstance(part.get("control"), dict)
+            and isinstance(part["control"].get("spec"), dict)
+            and part["control"]["spec"].get("slots")
+            and not isinstance(part.get("slot_map"), dict)
+        ):
+            out[f"{path}.{i}.slot_map"] = (
+                "Ce contrôle imbriqué a des emplacements : reliez chacun à un emplacement de ce contrôle (« slot_map »)."
+            )
         elif key_reserved and part.get("key") == "value":
             out[f"{path}.{i}.key"] = "« value » est réservé au choix de la liste."
     return out
@@ -307,6 +365,7 @@ def _check_slots(spec: dict, path: str) -> dict[str, str]:
         return {
             f"{path}.slots": f"{MAX_SLOTS} emplacements au plus : nom en minuscules (lettres, chiffres, _), libellé de 120 caractères au plus."
         }
+    out.update(_check_slot_maps(spec, slots, path))
     holders = [("parts", spec.get("parts", []))]
     holders += [(f"items.{i}.parts", o.get("parts", [])) for i, o in enumerate(spec.get("items", []))]
     for where, parts in holders:
@@ -320,6 +379,40 @@ def _check_slots(spec: dict, path: str) -> dict[str, str]:
                 )
             elif part["options_from"] not in slots:
                 out[at] = f"Emplacement « {part['options_from']} » non déclaré dans les emplacements du contrôle."
+    return out
+
+
+def _check_slot_maps(spec: dict, slots, path: str) -> dict[str, str]:
+    """A nested control plugs each of its slots into a slot of this control, which the form then fills (one reading per slot)."""
+    out: dict[str, str] = {}
+    for where, parts in [
+        ("parts", spec.get("parts", [])),
+        *((f"items.{i}.parts", o.get("parts", [])) for i, o in enumerate(spec.get("items", []))),
+    ]:
+        for i, part in enumerate(parts):
+            if not isinstance(part, dict) or "slot_map" not in part:
+                continue
+            at = f"{path}.{where}.{i}.slot_map"
+            ctl = part.get("control")
+            inner = ctl.get("spec") if isinstance(ctl, dict) else None
+            wanted = (
+                set(inner.get("slots", {}))
+                if isinstance(inner, dict) and isinstance(inner.get("slots"), dict)
+                else set()
+            )
+            link = part["slot_map"]
+            if not isinstance(link, dict) or not wanted:
+                out[at] = (
+                    "« slot_map » : seulement pour un contrôle imbriqué qui a des emplacements, sous forme {emplacement du contrôle imbriqué: emplacement de ce contrôle}."
+                )
+            elif set(link) != wanted:
+                out[at] = (
+                    f"Reliez chacun des emplacements du contrôle imbriqué ({', '.join(sorted(wanted))}) à un emplacement de ce contrôle."
+                )
+            elif not all(isinstance(v, str) and v in slots for v in link.values()):
+                out[at] = (
+                    "Chaque emplacement du contrôle imbriqué se relie à un emplacement déclaré par ce contrôle (« slots »)."
+                )
     return out
 
 
@@ -458,8 +551,7 @@ def check_field(field: dict, path: str) -> dict[str, str]:
 def _search_problem(spec: dict, slot: str, path: str) -> dict[str, str]:
     """A reading that takes the typed text (`q`) feeds a search box: only a « liste avec recherche » (combobox) sub-field may be plugged
     into it (a drop-down or radio buttons never send what is typed, and would ask the service for an empty search)."""
-    subs = [*spec.get("parts", []), *(p for o in spec.get("items", []) for p in (o or {}).get("parts", []))]
-    plugged = [p for p in subs if isinstance(p, dict) and p.get("options_from") == slot]
+    plugged = plugged_parts(spec, slot)
     if not plugged or any(p.get("type") != "combobox" for p in plugged):
         return {
             path: "Avec « q », l'emplacement ne se branche que sur des sous-champs « liste avec recherche » (combobox)."
