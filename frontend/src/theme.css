@@ -1184,5 +1184,5 @@ main.login .login-sso-error { margin-top: 12px; }
 :root[data-env-single] .run-env-prod .run-chip-dot { background: var(--muted); }
 :root[data-env-single] .prod-banner { display: none; }
 
-.nav-source { margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
-.nav-source a { color: var(--muted); }
+.source-link { margin: 12px 0 0; font-size: var(--fs-sm); }
+.source-link a { color: var(--muted); }

@@ -4,18 +4,19 @@
 #   jeton : sudo install -m 0400 -o root -g root /dev/stdin /etc/fluxonata-agent/runner_token   (lu par systemd, transmis au service dans $CREDENTIALS_DIRECTORY)
 [Unit]
 Description=Agent d'exécution Fluxonata
-After=network-online.target user@%U.service
+After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=fluxonata-agent
 EnvironmentFile=/etc/fluxonata-agent/agent.env
-Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
 Environment=ORCH_BACKEND_DIR=/opt/fluxonata/backend ORCH_WORKERS_DIR=/opt/fluxonata/workers
 Environment=ORCH_RUNNER_TOKEN_FILE=%d/runner_token
 LoadCredential=runner_token:/etc/fluxonata-agent/runner_token
-ExecStart=/usr/bin/python3 /opt/fluxonata/runner/agent.py
+ExecStartPre=/bin/sh -eu -c 'test -S /run/user/$(id -u)/docker.sock'
+ExecStart=/bin/sh -eu -c 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock; exec /usr/bin/python3 /opt/fluxonata/runner/agent.py'
 Restart=on-failure
+RestartSec=5
 RestartPreventExitStatus=2 4
 TimeoutStopSec=130
 NoNewPrivileges=true

@@ -69,21 +69,37 @@ class LoginView(APIView):
         ser = LoginSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         username = ser.validated_data["username"]
-        if login_guard.is_blocked(username):  # avant de vérifier le mot de passe : le bon est refusé comme les autres
-            record("auth.login_blocked", username=username[:150])
-            raise Throttled(detail="Trop de tentatives de connexion pour ce compte. Réessayez plus tard.")
-        user = authenticate(request, **ser.validated_data)
-        if user is None:
-            login_guard.note_failure(username)
-            record("auth.login_failed", username=username[:150])
-            return Response(
-                {"error": {"code": "invalid_credentials", "message": "Identifiants incorrects.", "details": None}},
-                status=401,
-            )
-        login_guard.reset(username)
-        login(request, user)
-        record("auth.login", actor=user)
-        return Response(_me_payload(user))
+        blocked_reason = ""
+        with login_guard.account_lock(username) as acquired:
+            if not acquired:
+                blocked_reason = "concurrent"
+            elif login_guard.is_blocked(
+                username
+            ):  # avant de vérifier le mot de passe : le bon est refusé comme les autres
+                blocked_reason = "limit"
+            else:
+                user = authenticate(request, **ser.validated_data)
+                if user is None:
+                    login_guard.note_failure(username)
+                    record("auth.login_failed", username=username[:150])
+                    return Response(
+                        {
+                            "error": {
+                                "code": "invalid_credentials",
+                                "message": "Identifiants incorrects.",
+                                "details": None,
+                            }
+                        },
+                        status=401,
+                    )
+                login_guard.reset(username)
+                login(request, user)
+                record("auth.login", actor=user)
+                return Response(_me_payload(user))
+        record("auth.login_blocked", username=username[:150], reason=blocked_reason)
+        if blocked_reason == "concurrent":
+            raise Throttled(detail="Une connexion à ce compte est déjà en cours. Réessayez dans un instant.")
+        raise Throttled(detail="Trop de tentatives de connexion pour ce compte. Réessayez plus tard.")
 
 
 class LogoutView(APIView):

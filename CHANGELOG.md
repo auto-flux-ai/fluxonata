@@ -4,6 +4,21 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Securite : isoler les executions et renforcer les controles**
+
+- Sécurité : confiner la pagination HTTP à son origine
+- Sécurité : sérialiser le quota des formulaires publics
+- Sécurité : sérialiser les essais de connexion par compte
+- Sécurité : respecter les droits de dossier sur les remarques
+- Sécurité : réserver les exécutions partielles aux éditeurs
+- Sécurité : échouer proprement les sous-workflows introuvables
+- Sécurité : préserver les anciens écrivains après migration
+- Sécurité : préparer un démon rootless séparé
+- Securite : isoler le worker compact du moteur execution
+- Interface : retirer le lien source de la navigation
+
+## Modifications
+
 **Licence : passage a l'AGPL-3.0 (DCO, lien Code source dans l'interface, note sur les extensions)**
 
 - Licence : passage a l'AGPL-3.0 (LICENSE, NOTICE, DCO, lien Code source dans l'interface, note sur les extensions)

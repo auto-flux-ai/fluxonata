@@ -1,10 +1,15 @@
+import threading
+
 import pytest
+from django.db import close_old_connections
+from django.db.models import QuerySet
 from rest_framework.test import APIClient
 
 from runs.models import WorkflowRun
 from tests.conftest import client_for
 from tests.wf_helpers import ACTIONS, drain, make_action, node, publish, schema
-from triggers.models import PublicForm
+from triggers import forms as form_views
+from triggers.models import FormSubmission, PublicForm
 
 BASE = "/api/v1/workspaces/team-a"
 
@@ -73,6 +78,60 @@ def test_trap_field_cap_and_disabled_form(form, ws):
     assert anon.post(f"/api/v1/forms/{form.token}/", {"values": {"sujet": "Bonjour"}}, format="json").status_code == 429
     PublicForm.objects.filter(pk=form.pk).update(enabled=False)
     assert anon.get(f"/api/v1/forms/{form.token}/").status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_hourly_cap_cannot_be_bypassed_by_concurrent_submissions(form, monkeypatch):
+    PublicForm.objects.filter(pk=form.pk).update(max_per_hour=1)
+    first_started = threading.Event()
+    release_first = threading.Event()
+    second_counted = threading.Event()
+    original_start = form_views.engine.start_run
+    original_count = QuerySet.count
+    calls_lock = threading.Lock()
+    calls = 0
+
+    def paused_start(*args, **kwargs):
+        nonlocal calls
+        with calls_lock:
+            calls += 1
+            first = calls == 1
+        if first:
+            first_started.set()
+            assert release_first.wait(5)
+        return original_start(*args, **kwargs)
+
+    def observed_count(queryset):
+        result = original_count(queryset)
+        if threading.current_thread().name == "second-form-submit" and queryset.model is FormSubmission:
+            second_counted.set()
+        return result
+
+    monkeypatch.setattr(form_views.engine, "start_run", paused_start)
+    monkeypatch.setattr(QuerySet, "count", observed_count)
+    statuses = []
+
+    def submit():
+        close_old_connections()
+        try:
+            response = APIClient().post(f"/api/v1/forms/{form.token}/", {"values": {"sujet": "Bonjour"}}, format="json")
+            statuses.append(response.status_code)
+        finally:
+            close_old_connections()
+
+    first = threading.Thread(target=submit, name="first-form-submit")
+    second = threading.Thread(target=submit, name="second-form-submit")
+    first.start()
+    assert first_started.wait(5)
+    second.start()
+    second_counted.wait(1)
+    release_first.set()
+    first.join(5)
+    second.join(5)
+
+    assert not first.is_alive() and not second.is_alive()
+    assert sorted(statuses) == [201, 429]
+    assert FormSubmission.objects.filter(form=form).count() == 1
 
 
 def test_form_owner_who_lost_the_right_to_run_stops_the_form(form, world):

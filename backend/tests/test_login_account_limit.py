@@ -1,8 +1,11 @@
 """Limite des échecs de connexion par compte (`core/login_guard.py`, audit du 2026-12-04, constat Z1-F4) : un attaquant qui change d'adresse
 (ou forge `X-Forwarded-For`) ne dispose pas d'essais illimités sur un même compte."""
 
+import threading
+
 import pytest
 from django.core.cache import caches
+from django.db import close_old_connections
 from rest_framework.test import APIClient
 
 from audit.models import AuditEvent
@@ -72,3 +75,46 @@ def test_zero_disables_the_per_account_limit(settings):
     for i in range(5):
         attempt("quentin", "mauvais", f"10.0.4.{i}")
     assert attempt("quentin", "pw-test-123", "10.0.4.9").status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_attempts_cannot_cross_the_account_limit(settings, monkeypatch):
+    settings.ORCH_LOGIN_MAX_FAILURES = 1
+    first_entered = threading.Event()
+    release_first = threading.Event()
+    calls_lock = threading.Lock()
+    calls = 0
+
+    def failed_authentication(*args, **kwargs):
+        nonlocal calls
+        with calls_lock:
+            calls += 1
+            first = calls == 1
+        if first:
+            first_entered.set()
+            assert release_first.wait(5)
+        return None
+
+    monkeypatch.setattr("tenancy.views.authenticate", failed_authentication)
+    statuses = []
+
+    def login():
+        close_old_connections()
+        try:
+            statuses.append(attempt("ruth", "mauvais", "10.0.5.1").status_code)
+        finally:
+            close_old_connections()
+
+    first = threading.Thread(target=login, name="first-login")
+    second = threading.Thread(target=login, name="second-login")
+    first.start()
+    assert first_entered.wait(5)
+    second.start()
+    threading.Event().wait(1)
+    release_first.set()
+    first.join(5)
+    second.join(5)
+
+    assert not first.is_alive() and not second.is_alive()
+    assert sorted(statuses) == [401, 429]
+    assert calls == 1

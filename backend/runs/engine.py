@@ -1127,6 +1127,12 @@ def _start_child(run, node, sr, ctx, inputs, index):
             "dans Exploitation > Réglages.",
         )
     _, version = resolve_workflow_version(run.workspace, node["workflow"], node["version"])
+    if version is None:
+        raise _StepError(
+            "SUBWORKFLOW_MISSING",
+            "La version publiée du sous-workflow est introuvable dans cet espace.",
+            "Republiez le workflow parent avec une version de sous-workflow disponible.",
+        )
     inputs = with_defaults(version.input_schema, inputs)  # un champ facultatif à null est un champ omis
     if problems := validate_inputs_against(version.input_schema, inputs):
         raise _StepError("INPUT_INVALID", f"Entrées du sous-workflow invalides — {first_problem(problems)}")

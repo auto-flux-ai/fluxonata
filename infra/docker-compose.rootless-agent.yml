@@ -1,0 +1,28 @@
+# Topologie compacte avec agent d'exécution ROOTLESS hors Compose.
+# À utiliser EN PLUS de docker-compose.prod.yml : l'API compacte reste inchangée, tandis que le worker intégré
+# ne traite plus que les tâches auxiliaires et les étapes IA sans conteneur. Les actions sont prises par
+# infra/agent/fluxonata-agent.service, connecté à l'API locale et au démon rootless du compte dédié.
+name: fluxonata-prod
+
+services:
+  worker:
+    image: ${ORCH_BACKEND_IMAGE:-fluxonata-backend:local}
+    build: !reset null
+    pull_policy: never
+    user: !reset null
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    environment:
+      ORCH_ROLES: aux
+      ORCH_AUX_RUNS_AI_STEPS: "1"
+    volumes: !override
+      - keys:/keys
+      - artifacts:/app/var/artifacts
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "healthcheck", "--kind", "worker-aux"]
+      interval: 15s
+      timeout: 20s
+      retries: 3
+      start_period: 40s
+    stop_grace_period: 30s

@@ -10,6 +10,8 @@ describe("SourceLink", () => {
     expect(a).toHaveAttribute("target", "_blank");
     expect(a.getAttribute("rel")).toContain("noopener");
     expect(a).toHaveTextContent("AGPL-3.0");
+    expect(a.closest("p")).toHaveClass("source-link");
+    expect(a.closest("p")).not.toHaveClass("nav-source");
   });
   it("pointe vers les sources d'une version modifiée quand l'opérateur les indique", () => {
     render(<SourceLink url="https://git.example.org/ma-version" />);

@@ -358,6 +358,7 @@ class StartWorkflowRunView(APIView):
                 )
             if not has_perm(request.user, ws, EDIT):
                 raise serializers.ValidationError({"detail": "Droit de modification requis."})
+            access.require(request.user, ws, wf.folder, EDIT)
         if draft:
             from workflows.validation import pin_graph, validate_graph
 

@@ -2,6 +2,7 @@ import hashlib
 from datetime import timedelta
 
 import pytest
+from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -746,3 +747,20 @@ def test_the_mask_list_is_frozen_at_the_claim_so_a_changed_or_deleted_secret_sti
     ex.refresh_from_db()
     assert ex.result == {"echo": "***"} and "sk-live" not in Attempt.objects.get(execution=ex).logs
     assert ex.mask_blob == ""  # rien ne reste en base après la fin
+
+
+def test_execution_mask_blob_keeps_a_database_default_for_old_writers(db):
+    """L'ancien code doit pouvoir insérer une exécution sans connaître la nouvelle colonne."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT column_default
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'runs_execution'
+              AND column_name = 'mask_blob'
+            """
+        )
+        row = cursor.fetchone()
+
+    assert row is not None and row[0] is not None

@@ -360,9 +360,6 @@ class PublicFormView(APIView):
             raise serializers.ValidationError({"values": "Un objet est attendu."})
         if str(request.data.get("website") or "").strip():  # a person never fills the hidden field: pretend it worked
             return Response({"ok": True, "message": form.success_message})
-        since = timezone.now() - timedelta(hours=1)
-        if form.submissions.filter(created_at__gte=since).count() >= form.max_per_hour:
-            raise Throttled(detail="Ce formulaire reçoit trop de demandes pour le moment : réessayez plus tard.")
         version = form.workflow.latest_version()
         owner = form.created_by
         if version is None or not owner_may_run(owner, form.workspace, form.workflow):
@@ -386,6 +383,9 @@ class PublicFormView(APIView):
             locked = PublicForm.objects.select_for_update().get(pk=form.pk)
             if not locked.enabled or close_if_due(locked):
                 raise Http404()
+            since = timezone.now() - timedelta(hours=1)
+            if locked.submissions.filter(created_at__gte=since).count() >= locked.max_per_hour:
+                raise Throttled(detail="Ce formulaire reçoit trop de demandes pour le moment : réessayez plus tard.")
             run, _ = engine.start_run(
                 workspace=form.workspace,
                 environment=form.environment,

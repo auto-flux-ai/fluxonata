@@ -57,8 +57,12 @@ class CommentDetailView(APIView):
         c = StepComment.objects.select_related("author").filter(workflow=_wf(request.user, ws, slug), pk=pk).first()
         if c is None:
             raise Http404()
-        if c.author_id != request.user.pk and not has_perm(request.user, ws, EDIT):
-            raise serializers.ValidationError({"detail": "Seul l'auteur ou un éditeur peut modifier cette remarque."})
+        if c.author_id != request.user.pk:
+            if not has_perm(request.user, ws, EDIT):
+                raise serializers.ValidationError(
+                    {"detail": "Seul l'auteur ou un éditeur peut modifier cette remarque."}
+                )
+            access.require(request.user, ws, c.workflow.folder, EDIT)
         return c
 
     def patch(self, request, workspace, slug, pk):

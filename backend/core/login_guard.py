@@ -6,13 +6,16 @@ toute tentative est refusée avant même de vérifier le mot de passe (aucun ora
 de la fenêtre. Compromis assumé : un tiers peut gêner la connexion d'un compte pendant la fenêtre ; elle est courte et c'est la contrepartie du
 refus de la force brute. Le cache est `default` : partagé entre les processus de l'API avec `ORCH_CACHE=db` ou `redis://…`.
 
-Limite connue : lecture puis écriture sans verrou, comme les compteurs de DRF ; sous forte concurrence quelques tentatives dépassent le plafond.
+Une tentative détient un verrou transactionnel PostgreSQL propre au compte ; une tentative simultanée est refusée sans attendre. Plusieurs
+processus API ne peuvent donc pas lire le même compteur avant d'enregistrer leurs échecs respectifs, ni saturer leurs threads en file d'attente.
 """
 
 import hashlib
+from contextlib import contextmanager
 
 from django.conf import settings
 from django.core.cache import caches
+from django.db import connection, transaction
 
 
 def _key(username: str) -> str:
@@ -23,6 +26,22 @@ def _limits() -> tuple[int, int]:
     return int(getattr(settings, "ORCH_LOGIN_MAX_FAILURES", 10)), int(
         getattr(settings, "ORCH_LOGIN_FAILURE_WINDOW", 900)
     )
+
+
+@contextmanager
+def account_lock(username: str):
+    """Yield whether this process exclusively owns the normalized account attempt."""
+    maximum, _ = _limits()
+    if maximum <= 0:
+        yield True
+        return
+    digest = hashlib.sha256(username.strip().lower().encode()).digest()
+    lock_id = int.from_bytes(digest[:8], "big", signed=True)
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [lock_id])
+            acquired = bool(cursor.fetchone()[0])
+        yield acquired
 
 
 def is_blocked(username: str) -> bool:

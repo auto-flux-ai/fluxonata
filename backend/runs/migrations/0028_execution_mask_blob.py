@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('runs', '0027_form_interaction'),
+        ("runs", "0027_form_interaction"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='execution',
-            name='mask_blob',
-            field=models.TextField(blank=True, default=''),
+            model_name="execution",
+            name="mask_blob",
+            field=models.TextField(blank=True, db_default="", default=""),
         ),
     ]

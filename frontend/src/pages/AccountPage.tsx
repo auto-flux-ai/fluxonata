@@ -6,6 +6,7 @@ import { Logo } from "../components/Logo";
 import { McpAssistantSection } from "../components/McpAssistantSection";
 import { useApp } from "../context";
 import { PageHeader } from "../components/PageHeader";
+import { SourceLink } from "../components/SourceLink";
 import { errorText } from "../lib";
 
 /** Change one's own password. `forced`: signed in with a temporary password, nothing else is available until this is done. */
@@ -70,6 +71,7 @@ export function AccountPage({ username, email, sso }: { username: string; email?
           <h2>{username}</h2>
           {email && <p className="hint">{email}</p>}
           <p><Badge tone={sso ? "info" : "muted"}>{sso ? "Connexion SSO" : "Compte local"}</Badge></p>
+          <SourceLink />
         </section>
         <Section title="Sécurité" hint={sso ? undefined : "Choisissez un mot de passe que vous n'utilisez nulle part ailleurs. Vos autres sessions sont fermées au changement."}>
           {sso ? <p>Ce compte se connecte par SSO : le mot de passe se change chez votre fournisseur d'identité.</p> : <ChangePasswordForm />}

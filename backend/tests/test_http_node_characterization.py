@@ -164,6 +164,35 @@ def test_paginate_link_follows_same_host_only(monkeypatch):
     assert result["body"] == [1, 2] and asked == ["https://h.test/x", "https://h.test/x?page=2"]
 
 
+@pytest.mark.parametrize(
+    "next_url",
+    [
+        "http://h.test/x?page=2",
+        "https://h.test:444/x?page=2",
+        "https://user@h.test/x?page=2",
+        "https://h.test:bad/x?page=2",
+    ],
+)
+def test_paginate_link_never_sends_credentials_to_another_origin(monkeypatch, next_url):
+    asked = _serve(monkeypatch, [_ok([1], f'<{next_url}>; rel="next"')])
+    result, error = http_node._paginate(
+        {"pagination": {"type": "link"}},
+        "https://h.test/x",
+        {"Authorization": "Bearer valeur-factice"},
+        ["valeur-factice"],
+    )
+    assert error is None and result["body"] == [1]
+    assert asked == ["https://h.test/x"]
+
+
+def test_paginate_link_accepts_explicit_default_port(monkeypatch):
+    nxt = '<https://h.test:443/x?page=2>; rel="next"'
+    asked = _serve(monkeypatch, [_ok([1], nxt), _ok([2])])
+    result, error = http_node._paginate({"pagination": {"type": "link"}}, "https://h.test/x", {}, [])
+    assert error is None and result["body"] == [1, 2]
+    assert asked == ["https://h.test/x", "https://h.test:443/x?page=2"]
+
+
 def test_paginate_truncated_at_max_pages(monkeypatch):
     _serve(monkeypatch, [_ok([1]), _ok([2])])
     result, _ = http_node._paginate({"pagination": {"type": "page", "max_pages": 2}}, "https://h.test/x", {}, [])

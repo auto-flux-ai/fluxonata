@@ -1,10 +1,10 @@
 import pytest
 
 from runs.models import WorkflowRun
-from tenancy.models import Role
+from tenancy.models import Environment, Role
 from tests.conftest import client_for, make_user
 from tests.wf_helpers import ACTIONS, drain, launch, make_action, node, publish
-from workflows.models import Workflow
+from workflows.models import StepComment, Workflow
 
 BASE = "/api/v1/workspaces/team-a"
 
@@ -101,6 +101,13 @@ def test_levels_only_narrow_the_role(ws, world):
     assert erin.get(f"{BASE}/workflows/paie/").json()["folder_level"] == "view"
     assert erin.put(f"{BASE}/workflows/paie/draft/", graph, format="json").status_code == 403
     assert erin.post(f"{BASE}/workflows/paie/publish/", {}, format="json").status_code == 403
+    remark = StepComment.objects.create(
+        workflow=Workflow.objects.get(workspace=ws, slug="paie"), node_id="a", author=world["admin"], text="À relire"
+    )
+    assert (
+        erin.patch(f"{BASE}/workflows/paie/comments/{remark.pk}/", {"resolved": True}, format="json").status_code == 403
+    )
+    assert erin.delete(f"{BASE}/workflows/paie/comments/{remark.pk}/").status_code == 403
     assert (
         erin.post(f"{BASE}/workflows/paie/runs/", {"environment": "test", "inputs": {}}, format="json").status_code
         == 403
@@ -112,6 +119,11 @@ def test_levels_only_narrow_the_role(ws, world):
         dana.post(f"{BASE}/workflows/paie/runs/", {"environment": "test", "inputs": {}}, format="json").status_code
         == 202
     )
+    Environment.objects.create(workspace=ws, kind=Environment.Kind.DEV, name="Développement")
+    partial = dana.post(
+        f"{BASE}/workflows/paie/runs/", {"environment": "dev", "inputs": {}, "until": "a"}, format="json"
+    )
+    assert partial.status_code == 403, partial.data
     assert dana.put(f"{BASE}/workflows/paie/draft/", graph, format="json").status_code == 403
     # vic is a VIEWER in the workspace: an « edit » grant does not make him an editor
     assert client_for(vic).put(f"{BASE}/workflows/paie/draft/", graph, format="json").status_code == 403

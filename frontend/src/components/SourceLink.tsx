@@ -5,10 +5,10 @@ export const DEFAULT_SOURCE_URL = "https://github.com/auto-flux-ai/fluxonata";
 export function SourceLink({ url }: { url?: string }) {
   const href = url || (import.meta.env.VITE_SOURCE_URL as string | undefined) || DEFAULT_SOURCE_URL;
   return (
-    <p className="nav-source">
+    <p className="source-link">
       <a href={href} target="_blank" rel="noopener noreferrer" title="Code source de Fluxonata (licence AGPL-3.0)">
         <span aria-hidden="true">&lt;/&gt;</span>
-        <span className="nav-label"> Code source (AGPL-3.0)</span>
+        <span> Code source (AGPL-3.0)</span>
         <span className="sr-only"> (s'ouvre dans un nouvel onglet)</span>
       </a>
     </p>

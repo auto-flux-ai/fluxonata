@@ -15,6 +15,7 @@ from tests.compose_helpers import compose_config
 
 INFRA = Path(__file__).resolve().parents[2] / "infra"
 CONTROL_PLANE = ("docker-compose.prod.yml", "docker-compose.roles.yml", "docker-compose.remote-agents.yml")
+COMPACT_ROOTLESS = ("docker-compose.prod.yml", "docker-compose.rootless-agent.yml")
 DIGEST = "@sha256:" + "a" * 64
 
 
@@ -36,12 +37,28 @@ def kit():
     )
 
 
+@pytest.fixture(scope="module")
+def compact_rootless():
+    return compose_config(COMPACT_ROOTLESS)
+
+
 def has_socket(s):
     return any("docker.sock" in v.get("source", "") for v in s.get("volumes", []))
 
 
 def targets(s):
     return {v["target"] for v in s.get("volumes", [])}
+
+
+def test_the_compact_rootless_overlay_leaves_no_execution_socket_in_the_control_plane(compact_rootless):
+    services = compact_rootless["services"]
+    assert [name for name, service in services.items() if has_socket(service)] == []
+    worker = services["worker"]
+    assert worker["environment"]["ORCH_ROLES"] == "aux"
+    assert worker["environment"]["ORCH_AUX_RUNS_AI_STEPS"] == "1"
+    assert targets(worker) == {"/keys", "/app/var/artifacts"}
+    assert worker["image"] == "fluxonata-backend:local" and "build" not in worker
+    assert "user" not in worker and worker["read_only"] is True and worker["cap_drop"] == ["ALL"]
 
 
 # --- plan de contrôle -----------------------------------------------------------------------------------------------------------------------
@@ -187,6 +204,13 @@ def test_the_systemd_unit_reads_the_token_as_a_credential_and_is_confined():
     assert "LoadCredential=runner_token:" in unit and "ORCH_RUNNER_TOKEN_FILE=%d/runner_token" in unit
     assert "orr_" not in unit and "ORCH_RUNNER_TOKEN=" not in unit and "--token" not in unit
     assert "NoNewPrivileges=true" in unit and "ProtectSystem=strict" in unit and "RestartPreventExitStatus=2 4" in unit
+
+
+def test_the_systemd_unit_targets_the_service_users_rootless_socket():
+    unit = (INFRA / "agent" / "fluxonata-agent.service").read_text(encoding="utf-8")
+    assert "%U" not in unit  # dans une unité système, %U vaut 0 même avec User=fluxonata-agent
+    assert unit.count("/run/user/$(id -u)/docker.sock") == 2
+    assert "ExecStartPre=/bin/sh -eu -c 'test -S " in unit
 
 
 # --- le mode « même démon » n'est pas présenté comme une isolation --------------------------------------------------------------------------

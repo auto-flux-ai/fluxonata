@@ -171,11 +171,6 @@ def test_a_subworkflow_resolves_inside_its_own_workspace_only(ab):
     assert any(i["level"] == "error" for i in validate(graph, ab["ws_a"], "pirate"))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="CONSTAT AUDIT 2026-12-04 (faible, disponibilité) : un sous-workflow introuvable lève AttributeError dans engine._start_child "
-    "(version None) au lieu d'échouer l'étape ; le run reste « en cours » et est réessayé à chaque tick. Retirer ce marqueur une fois corrigé.",
-)
 def test_a_subworkflow_that_cannot_be_resolved_fails_the_step_instead_of_crashing_the_engine(ab):
     graph = {"inputs": schema(), "nodes": [node("sub", "subworkflow", workflow="wf-b")], "edges": [], "outputs": {}}
     bypass = WorkflowVersion.objects.create(

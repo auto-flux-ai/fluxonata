@@ -619,6 +619,28 @@ def _next_link(link_header: str) -> str | None:
     return None
 
 
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """Return a normalized HTTP origin, or None for an unsafe/malformed URL."""
+    try:
+        parts = urlsplit(url)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+        ):
+            return None
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return None
+    return parts.scheme, parts.hostname.lower(), port
+
+
+def _same_origin(left: str, right: str) -> bool:
+    origin = _origin(left)
+    return origin is not None and origin == _origin(right)
+
+
 class _Pager:
     """Where the next page is: the request parameters of the current page and how the reading moves on."""
 
@@ -658,7 +680,7 @@ class _Pager:
             return self.cursor not in (None, "", False)
         elif self.kind == "link":
             self.link = _next_link(lower.get("link", ""))
-            return bool(self.link) and urlsplit(self.link).hostname == urlsplit(self.url).hostname
+            return self.link is not None and _same_origin(self.url, self.link)
         return True
 
 
