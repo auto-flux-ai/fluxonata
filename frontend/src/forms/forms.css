@@ -715,3 +715,6 @@ button.cs-x:hover { background: var(--err-soft); color: var(--err); }
 /* le rond est dessiné dans le fond de la case (aucun pseudo-élément à positionner : il ne peut pas sortir de la piste) */
 .sv-f input.adm-switch, .sv-switch input.adm-switch, .sv-card input.adm-switch { background-color: #64748b; background-image: radial-gradient(circle 9px at 12px 12px, #fff 97%, transparent 100%); background-repeat: no-repeat; background-size: 42px 24px; background-position: 0 0; transition: background-color .15s; }
 .sv-f input.adm-switch:checked, .sv-switch input.adm-switch:checked, .sv-card input.adm-switch:checked { background-color: var(--ok); background-image: radial-gradient(circle 9px at 30px 12px, #fff 97%, transparent 100%); }
+
+/* une carte glissée au-dessus d'une autre section : cette section est cernée */
+.fb-lgrid.fb-drop { outline: 2px dashed var(--accent, #2563eb); outline-offset: 2px; }

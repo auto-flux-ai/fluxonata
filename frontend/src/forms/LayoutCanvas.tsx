@@ -18,12 +18,15 @@ interface Props {
   onPlace: (key: string, l: Layout) => void;
   edit: boolean;
   label: string;
+  /** this section's number, and what to do when a card is dropped on the grid of another section (the cell it was dropped on) */
+  index?: number;
+  onTransfer?: (key: string, to: number, at: { row: number; col: number }) => void;
 }
 
 /** The schematic grid of a section: 12 columns, one card per field at its place. Drag a card to move it, drag its right
  * edge to resize it; with the keyboard, arrows move the selected card and Shift + left/right arrows resize it. A card dropped
  * onto another one takes a row of its own: nothing is overwritten. */
-export function LayoutCanvas({ fields, selectedKey, onSelect, onPlace, edit, label }: Props) {
+export function LayoutCanvas({ fields, selectedKey, onSelect, onPlace, edit, label, index = 0, onTransfer }: Props) {
   const grid = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const justDragged = useRef(false);
@@ -43,6 +46,11 @@ export function LayoutCanvas({ fields, selectedKey, onSelect, onPlace, edit, lab
     const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
     if (!d.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
     d.moved = true;
+    if (d.mode === "move") {  // the section under the pointer, when it is another one, is outlined as the place the card would go to
+      const under = document.elementFromPoint?.(e.clientX, e.clientY)?.closest<HTMLElement>("[data-fb-grid]");
+      for (const g of document.querySelectorAll(".fb-drop")) if (g !== under) g.classList.remove("fb-drop");
+      if (under && Number(under.dataset.fbGrid) !== index) under.classList.add("fb-drop");
+    }
     const colsMoved = Math.round(dx / ((box.width + GAP * scaleFactor()) / COLS));
     const rowsMoved = Math.round(dy / ((ROW_H + GAP) * scaleFactor()));
     const s = d.start;
@@ -53,9 +61,21 @@ export function LayoutCanvas({ fields, selectedKey, onSelect, onPlace, edit, lab
         : { ...s, height: clamp((s.height ?? 1) + rowsMoved, 1, MAX_HEIGHT) };
     setGhost({ key: d.key, layout: next });
   };
-  const end = () => {
+  const end = (e: ReactPointerEvent) => {
     const d = drag.current;
     drag.current = null;
+    for (const g of document.querySelectorAll(".fb-drop")) g.classList.remove("fb-drop");
+    const over = d?.moved && d.mode === "move" && e.type === "pointerup" ? document.elementFromPoint?.(e.clientX, e.clientY)?.closest<HTMLElement>("[data-fb-grid]") : null;
+    if (d && over && onTransfer && Number(over.dataset.fbGrid) !== index) {  // dropped on another section: the card goes there, at the cell under the pointer
+      const box = over.getBoundingClientRect();
+      justDragged.current = true;
+      setGhost(null);
+      onTransfer(d.key, Number(over.dataset.fbGrid), {
+        col: clamp(Math.floor((e.clientX - box.left) / (box.width / COLS)) + 1, 1, COLS),
+        row: Math.max(1, Math.floor((e.clientY - box.top) / ((ROW_H + GAP) * scaleFactor())) + 1),
+      });
+      return;
+    }
     if (d?.moved && ghost) { justDragged.current = true; onPlace(d.key, ghost.layout); }
     setGhost(null);
   };
@@ -79,7 +99,7 @@ export function LayoutCanvas({ fields, selectedKey, onSelect, onPlace, edit, lab
     <>
       <p id="fb-lgrid-help" className="sr-only">Flèches : déplacer le champ sélectionné. Maj + flèche gauche ou droite : changer sa largeur ; Maj + flèche haut ou bas : changer sa hauteur.</p>
       {/* biome-ignore lint/a11y/useSemanticElements: rôle explicite conservé ; l'élément natif changerait la mise en forme */}
-      <div ref={grid} className="fb-lgrid" role="group" aria-label={label} style={{ gridTemplateRows: `repeat(${rows}, ${px(ROW_H)})` }}>
+      <div ref={grid} data-fb-grid={index} className="fb-lgrid" role="group" aria-label={label} style={{ gridTemplateRows: `repeat(${rows}, ${px(ROW_H)})` }}>
         {fields.map((f) => {
           const l = ghost?.key === f.key ? ghost.layout : (f.layout as Layout);
           const selected = f.key === selectedKey;

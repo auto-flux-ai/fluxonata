@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Formulaires : apercu CSS avance avec tous les champs, deplacement d'un champ ou controle entre sections**
+
+- Apparence avance (CSS) : l'apercu affiche tous les champs et controles, meme ceux masques par une regle ou une condition
+- Editeur de formulaire : deplacer un champ ou un controle vers une autre section (glisser-deposer et liste de la barre d'outils)
+
+## Modifications
+
 **Coffre : operation set_metadata (poser ou retirer des metadonnees personnalisees d'une entree)**
 
 - Coffre : operation set_metadata (poser ou retirer des metadonnees personnalisees d'une entree, PATCH sur /metadata/ seulement, droits d'ecriture, mode test simule, journal sans valeur)

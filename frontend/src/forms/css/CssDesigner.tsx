@@ -586,7 +586,7 @@ export function CssDesigner({ def, css, onCss, edit, lookup }: Props) {
             setHover("");
           }}
         >
-          <DefinitionForm definition={{ ...def, css: previewCss || undefined, submit: undefined }} values={values} onChange={setValues} lookup={lookup}>
+          <DefinitionForm showAll definition={{ ...def, css: previewCss || undefined, submit: undefined }} values={values} onChange={setValues} lookup={lookup}>
             <button type="button" className="primary">
               Envoyer
             </button>

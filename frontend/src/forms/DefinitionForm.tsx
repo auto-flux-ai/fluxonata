@@ -1,4 +1,4 @@
-import { Children, cloneElement, type CSSProperties, isValidElement, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { Children, cloneElement, createContext, type CSSProperties, isValidElement, useContext, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ControlInput } from "./ControlInput";
 import { DualList } from "./DualList";
 import { IconButton, IconLabel } from "./FormIcon";
@@ -17,6 +17,10 @@ import "./forms.css";
 export type LookupFn = (fieldKey: string, params: Record<string, string>, kind?: "options" | "prefill", slot?: string) => Promise<unknown>;
 type Values = Record<string, unknown>;
 
+/** Shows every field whatever its rules say (the CSS designer: a field a rule hides could not be picked and dressed). Read by the forms
+ * nested in a group or a repeated list too, so they follow the outer form. */
+const ShowAll = createContext(false);
+
 interface Props {
   definition: FormDefinition;
   values: Values;
@@ -31,6 +35,8 @@ interface Props {
   children?: ReactNode | ((submit: SubmitView) => ReactNode);
   /** prefix of the ids of the inputs (a form nested in another one, or repeated, needs its own) */
   idPrefix?: string;
+  /** Every field is shown, the rules that hide them left aside (their other effects, such as a value filled in, stay). */
+  showAll?: boolean;
   /** one line of a table: the fields side by side in order, a cell kept (empty) for a hidden one, their labels left to the header */
   inline?: boolean;
 }
@@ -39,8 +45,15 @@ const MAX_AUTO = 25;
 
 /** The form a person fills in: sections laid out on a 12-column grid, the fields hidden by their rules left out, dressed in
  * the form's style. Used by the public page, the launch pages and the builder's preview, so what is previewed is what is shown. */
-export function DefinitionForm({ definition, values, onChange, errors = {}, disabled, lookup, children, idPrefix = "", inline }: Props) {
-  const { shown, states, kept } = visibleState(definition, values);
+export function DefinitionForm(props: Props) {
+  const all = useContext(ShowAll) || props.showAll === true;
+  return <ShowAll.Provider value={all}><FormBody {...props} showAll={all} /></ShowAll.Provider>;
+}
+
+function FormBody({ definition, values, onChange, errors = {}, disabled, lookup, children, idPrefix = "", inline, showAll }: Props) {
+  const state = visibleState(definition, values);
+  const { states, kept } = state;
+  const shown = showAll ? new Set(orderedFields(definition).map((f) => f.key)) : state.shown;
   const submit = submitView(definition, kept);
   const auto = useRef(0); // corrections made by the rules since the last typing or since things settled
   const set = (key: string, v: unknown) => { auto.current = 0; onChange({ ...values, [key]: v }); };

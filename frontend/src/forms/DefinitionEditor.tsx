@@ -254,6 +254,23 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
     );
     setSel({ s: si, key: null });
   };
+  /** A field or a control goes to another section (dropped on its grid, or chosen in the toolbar): it keeps all its settings, and its rules
+   * and conditions keep reading it, since they find a field wherever it is laid out. */
+  const transfer = (from: number, key: string, to: number, at?: { row: number; col: number }) => {
+    const src = def.sections[from];
+    const dst = def.sections[to];
+    const f = src && readingOrder(src.fields).find((x) => x.key === key);
+    if (!src || !dst || !f || from === to) return;
+    let target = append(dst.fields, f);
+    if (at) target = place(target, key, { row: at.row, col: at.col, span: f.layout?.span ?? COLS, height: f.layout?.height });
+    commit({
+      ...def,
+      sections: def.sections.map((s, j) =>
+        j === from ? { ...s, fields: readingOrder(s.fields).filter((x) => x.key !== key) } : j === to ? { ...s, fields: target } : s,
+      ),
+    });
+    setSel({ s: to, key });
+  };
   const placeField = (key: string, l: Layout) => setFields(si, place(section.fields, key, l));
   const fillFromInputs = () => {
     let next = section.fields;
@@ -327,6 +344,23 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
           disabled={(current.layout as Layout).span >= COLS}
         />
       </span>
+      {!control && def.sections.length > 1 && (
+        <span className="fb-tgroup">
+          <label className="sr-only" htmlFor="fb-move-section">
+            Déplacer vers une autre section
+          </label>
+          <select id="fb-move-section" value="" onChange={(e) => e.target.value !== "" && transfer(si, current.key, Number(e.target.value))}>
+            <option value="">Déplacer vers…</option>
+            {def.sections.map((s, j) =>
+              j === si ? null : (
+                <option key={s.id ?? j} value={j}>
+                  {s.title || `Section ${j + 1}`}
+                </option>
+              ),
+            )}
+          </select>
+        </span>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: rôle explicite conservé ; l'élément natif changerait la mise en forme */}
       <span className="fb-tgroup fb-tdel" role="group" aria-label="Supprimer">
         <IconButton icon="trash" danger label={`Supprimer le champ ${current.label || current.key}`} onClick={() => removeField(current.key)} />
@@ -397,6 +431,8 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
             selectedKey={i === si ? sel.key : null}
             edit={edit}
             label={`Grille de la section ${s.title}`}
+            index={i}
+            onTransfer={control ? undefined : (key, to, at) => transfer(i, key, to, at)}
             onSelect={(key) => setSel({ s: i, key })}
             onPlace={(key, l) => {
               setSel({ s: i, key });
