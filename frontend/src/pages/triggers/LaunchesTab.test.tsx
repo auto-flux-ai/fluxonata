@@ -68,7 +68,7 @@ describe("Lancements programmés", () => {
     expect(within(table).getAllByText("par planificateur")).toHaveLength(3);
     expect(within(table).getByText("Programmé")).toBeInTheDocument();
     expect(within(table).getByText("Lancé")).toBeInTheDocument();
-    expect(within(table).getByRole("link", { name: "Voir l'exécution" })).toHaveAttribute("href", "/executions/run-9");
+    expect(within(table).getByRole("link", { name: "Voir l'exécution" })).toHaveAttribute("href", "/runs/run-9");
     expect(within(table).getByText("Refusé")).toBeInTheDocument();
     expect(within(table).getByText(/n'a plus le droit de lancer/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("3 lancement(s)");

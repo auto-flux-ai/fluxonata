@@ -101,7 +101,7 @@ export function LaunchesTab() {
                     {r.note && <div className="hint">{r.note}</div>}
                     {r.fired_run && (
                       <div>
-                        <Link to={`/executions/${r.fired_run}`}>Voir l'exécution</Link>
+                        <Link to={`/runs/${r.fired_run}`}>Voir l'exécution</Link>
                       </div>
                     )}
                   </td>

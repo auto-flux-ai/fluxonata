@@ -2,6 +2,12 @@
 
 Changements notables de Fluxonata, du plus récent au plus ancien.
 
+## v0.38.6
+
+**Lancements programmes : le lien Voir l'execution ouvre la page de l'execution du workflow**
+
+- Lancements programmes : le lien « Voir l'execution » ouvre la page de l'execution du workflow (/runs/<id>) au lieu d'une erreur
+
 ## v0.38.5
 
 **Requete HTTP : connexion calculee et taille de reponse reglable ; Cache : choix du workflow en lecture, ecriture et suppression**
