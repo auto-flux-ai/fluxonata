@@ -14,11 +14,29 @@ MAX_EXPORT = 5000
 MAX_VALUE = 2000
 
 
+SCHEDULE_KEY_PREFIX = "sched-"  # clé d'idempotence posée par le planificateur (triggers/scheduler.py)
+
+
+def is_scheduled(run) -> bool:
+    """Ce run a-t-il été lancé par une planification (et non à la main, par un webhook, une interrogation…) ?"""
+    return (run.idempotency_key or "").startswith(SCHEDULE_KEY_PREFIX)
+
+
+def _filter_origin(qs, origin):
+    """origin=scheduled : seulement les lancements planifiés ; origin=unscheduled : tout le reste ; autre valeur : rien."""
+    if origin == "scheduled":
+        return qs.filter(idempotency_key__startswith=SCHEDULE_KEY_PREFIX)
+    if origin == "unscheduled":
+        return qs.exclude(idempotency_key__startswith=SCHEDULE_KEY_PREFIX)
+    return qs
+
+
 def filter_runs(qs, params):
-    """Filters: status, workflow (slug), q (name or slug), environment, trigger, from / to (dates), min_duration /
+    """Filters: status, origin (scheduled|unscheduled), workflow (slug), q (name or slug), environment, trigger, from / to (dates), min_duration /
     max_duration (seconds), step (node id of the failed step), code (error code), user (username)."""
     if v := params.get("status"):
         qs = qs.filter(status=v)
+    qs = _filter_origin(qs, params.get("origin"))
     if v := params.get("workflow"):
         qs = qs.filter(workflow_version__workflow__slug=v)
     if v := (params.get("q") or "").strip():

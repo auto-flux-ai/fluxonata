@@ -16737,6 +16737,11 @@
                         "description": "Cette exécution a-t-elle lancé des sous-workflows ? (la liste les replie sous la ligne de leur parent)",
                         "readOnly": true
                     },
+                    "scheduled": {
+                        "type": "boolean",
+                        "description": "Lancé par une planification (la liste des exécutions peut les masquer).",
+                        "readOnly": true
+                    },
                     "cancel_requested": {
                         "type": "boolean"
                     },
@@ -16772,6 +16777,7 @@
                     "needs_decision",
                     "parent_step_id",
                     "runner",
+                    "scheduled",
                     "status_label",
                     "step_name",
                     "workflow"
@@ -19696,6 +19702,11 @@
                         "description": "Cette exécution a-t-elle lancé des sous-workflows ? (la liste les replie sous la ligne de leur parent)",
                         "readOnly": true
                     },
+                    "scheduled": {
+                        "type": "boolean",
+                        "description": "Lancé par une planification (la liste des exécutions peut les masquer).",
+                        "readOnly": true
+                    },
                     "cancel_requested": {
                         "type": "boolean"
                     },
@@ -19721,6 +19732,7 @@
                     "needs_decision",
                     "parent_step_id",
                     "runner",
+                    "scheduled",
                     "status_label",
                     "workflow"
                 ]
@@ -19774,6 +19786,11 @@
                     "has_children": {
                         "type": "boolean",
                         "description": "Cette exécution a-t-elle lancé des sous-workflows ? (la liste les replie sous la ligne de leur parent)",
+                        "readOnly": true
+                    },
+                    "scheduled": {
+                        "type": "boolean",
+                        "description": "Lancé par une planification (la liste des exécutions peut les masquer).",
                         "readOnly": true
                     },
                     "cancel_requested": {
@@ -19834,6 +19851,7 @@
                     "parent_step_id",
                     "runner",
                     "runtime",
+                    "scheduled",
                     "status_label",
                     "steps",
                     "workflow"
@@ -21070,6 +21088,11 @@
                         "description": "Cette exécution a-t-elle lancé des sous-workflows ? (la liste les replie sous la ligne de leur parent)",
                         "readOnly": true
                     },
+                    "scheduled": {
+                        "type": "boolean",
+                        "description": "Lancé par une planification (la liste des exécutions peut les masquer).",
+                        "readOnly": true
+                    },
                     "cancel_requested": {
                         "type": "boolean"
                     },
@@ -21098,6 +21121,7 @@
                     "needs_decision",
                     "parent_step_id",
                     "runner",
+                    "scheduled",
                     "status_label",
                     "url",
                     "workflow"

@@ -113,6 +113,7 @@ class RunSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display")
     needs_decision = serializers.SerializerMethodField()
     has_children = serializers.SerializerMethodField()
+    scheduled = serializers.SerializerMethodField()
     runner = serializers.SerializerMethodField()
 
     class Meta:
@@ -131,10 +132,15 @@ class RunSerializer(serializers.ModelSerializer):
             "finished_at",
             "needs_decision",
             "has_children",
+            "scheduled",
             "cancel_requested",
             "parent_step_id",
             "runner",
         ]
+
+    def get_scheduled(self, obj) -> bool:
+        """Lancé par une planification (la liste des exécutions peut les masquer)."""
+        return analysis.is_scheduled(obj)
 
     def get_runner(self, obj) -> dict | None:
         """Le runner imposé à cette exécution (réglage du workflow, ou hérité de son parent), figé au lancement ; None : choix habituel."""

@@ -8,9 +8,11 @@ import { StatusBadge } from "../components/StatusBadge";
 import { useApp } from "../context";
 import { formatDate, t } from "../i18n";
 
-interface Row { key: string; to: string; name: string; kind: string; status: string; label: string; env: string; at: string; children?: boolean }
+interface Row { key: string; to: string; name: string; kind: string; status: string; label: string; env: string; at: string; children?: boolean; scheduled?: boolean }
 
 const STATUSES: [string, string][] = [["", "Toutes"], ["running", "En cours"], ["succeeded", "Réussies"], ["failed", "Échouées"], ["cancelled", "Annulées"]];
+/** Origine : les lancements de la planification (toutes les heures, etc.) noient les exécutions lancées par une personne ou un événement. */
+const ORIGINS: [string, string][] = [["unscheduled", "Hors planification"], ["scheduled", "Planifiées seulement"], ["", "Toutes"]];
 const ENVS: Record<string, string> = { dev: "Développement", test: "Recette", prod: "Production" };
 
 /** « il y a 5 min » for recent runs, the date afterwards: what people look for is « the one I just started ». */
@@ -76,6 +78,7 @@ export function ExecutionsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [env, setEnv] = useState("");
+  const [origin, setOrigin] = useState("unscheduled");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [minDur, setMinDur] = useState("");
@@ -86,10 +89,10 @@ export function ExecutionsPage() {
   const [pageSize, setPageSize] = useState(25);
   const [filters, setFilters] = useState(true);
   const navigate = useNavigate();
-  const serverQs = new URLSearchParams(Object.entries({ q, status, environment: env, from, to, min_duration: minDur }).filter(([, v]) => v)).toString();
+  const serverQs = new URLSearchParams(Object.entries({ q, status, environment: env, origin, from, to, min_duration: minDur }).filter(([, v]) => v)).toString();
   const flows = useQuery({ queryKey: ["wruns", workspace.slug, serverQs], queryFn: () => apiAll<WorkflowRun>(`/workspaces/${workspace.slug}/workflow-runs/${serverQs ? `?${serverQs}` : ""}`, 500), refetchInterval: 3000 });
   const rows: Row[] = [
-    ...(flows.data?.results ?? []).map((r) => ({ key: r.id, to: `/runs/${r.id}`, name: r.workflow.name, kind: "Workflow", status: r.status, label: r.needs_decision ? "Décision requise" : r.status_label, env: r.environment, at: r.created_at, children: r.has_children })),
+    ...(flows.data?.results ?? []).map((r) => ({ key: r.id, to: `/runs/${r.id}`, name: r.workflow.name, kind: "Workflow", status: r.status, label: r.needs_decision ? "Décision requise" : r.status_label, env: r.environment, at: r.created_at, children: r.has_children, scheduled: r.scheduled })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const byText = rows.filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())));
   const count = (s: string) => (s ? byText.filter((r) => r.status === s).length : byText.length);
@@ -101,14 +104,16 @@ export function ExecutionsPage() {
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
   const active = [
     q && { k: "q", label: `Texte : « ${q} »`, clear: () => reset(setQ)("") },
+    origin === "unscheduled" && { k: "origin", label: "Planifiées masquées", clear: () => reset(setOrigin)("") },
+    origin === "scheduled" && { k: "origin", label: "Planifiées seulement", clear: () => reset(setOrigin)("") },
     env && { k: "env", label: `Environnement : ${ENVS[env]}`, clear: () => reset(setEnv)("") },
     from && { k: "from", label: `Depuis le ${from}`, clear: () => reset(setFrom)("") },
     to && { k: "to", label: `Jusqu'au ${to}`, clear: () => reset(setTo)("") },
     minDur && { k: "dur", label: `Durée ≥ ${minDur} s`, clear: () => reset(setMinDur)("") },
   ].filter(Boolean) as { k: string; label: string; clear: () => void }[];
   // le texte, le statut, la période et la durée sont filtrés côté serveur (le type, côté client) : « aucune ligne » avec un filtre actif n'est pas « aucune exécution »
-  const filtered = active.length > 0 || status !== "";
-  const clearAll = () => { setQ(""); setEnv(""); setFrom(""); setTo(""); setMinDur(""); setStatus(""); setPage(1); };
+  const filtered = active.some((a) => a.k !== "origin") || origin === "scheduled" || status !== ""; // masquer les planifiées est le réglage par défaut, pas un filtre choisi
+  const clearAll = () => { setQ(""); setEnv(""); setOrigin(""); setFrom(""); setTo(""); setMinDur(""); setStatus(""); setPage(1); };
   return (
     <>
       <PageHeader title={t("exec.title")} description="Toutes les exécutions de workflows de votre espace (leurs sous-workflows se déplient sous chaque ligne), des plus récentes aux plus anciennes."
@@ -132,6 +137,7 @@ export function ExecutionsPage() {
         </div>
         {filters && (
           <div id="ex-filters" className="xs-filters">
+            <div className="field"><label htmlFor="ex-origin">Origine</label><select id="ex-origin" value={origin} onChange={(e) => reset(setOrigin)(e.target.value)}>{ORIGINS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
             <div className="field"><label htmlFor="ex-env">Environnement</label><select id="ex-env" value={env} onChange={(e) => reset(setEnv)(e.target.value)}><option value="">Tous</option><option value="dev">Développement</option><option value="test">Recette</option><option value="prod">Production</option></select></div>
             <div className="field"><label htmlFor="ex-from">Du</label><input id="ex-from" type="date" value={from} onChange={(e) => reset(setFrom)(e.target.value)} /></div>
             <div className="field"><label htmlFor="ex-to">Au</label><input id="ex-to" type="date" value={to} onChange={(e) => reset(setTo)(e.target.value)} /></div>
@@ -163,6 +169,7 @@ export function ExecutionsPage() {
                       <span className="xnamecell">
                         {r.children ? <Fold open={expanded.has(r.key)} onToggle={() => toggleRow(r.key)} label={`${expanded.has(r.key) ? "Replier" : "Déplier"} les sous-workflows de ${r.name}`} /> : <span className="xfold-gap" />}
                         <Link to={r.to} className="xname">{r.name}</Link>
+                        {r.scheduled && <span className="kind kind-planifiee" title="Lancée par une planification">Planifiée</span>}
                       </span>
                     </td>
                     <td><span className={`kind kind-${r.kind.toLowerCase()}`}>{r.kind}</span></td>

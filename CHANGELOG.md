@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Fenêtre de widget : champs contenus dans leur colonne ; exécutions planifiées masquées par défaut (filtre Origine)**
+
+- Fenetre de widget : les champs de la colonne gauche ne debordent plus sous l'apercu (colonne de grille minmax(0,1fr))
+- Executions : les lancements planifies sont masques par defaut (filtre Origine, pastille « Planifiees masquees », badge « Planifiee »)
+
+## Modifications
+
 **Jar de cookies par run (cookie_jar) pour l'étape HTTP, jar nommé, liste dans l'éditeur, MCP ; icônes des widgets**
 
 - Cookies d'un run : analyse de Set-Cookie et regles (domaine, chemin, Secure, expiration, origine)

@@ -104,4 +104,21 @@ describe("Mes exécutions : les états de la liste", () => {
     expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
     expect(screen.queryByText(NO_RUN_YET)).not.toBeInTheDocument();
   });
+
+  it("les exécutions planifiées sont masquées par défaut (avec une pastille qui le dit) et un choix les affiche, marquées « Planifiée »", async () => {
+    apiAll.mockImplementation(async (url?: string) => {
+      const origin = new URLSearchParams((url ?? "").split("?")[1] ?? "").get("origin");
+      const all = [{ ...run("1", "Relevé horaire", "succeeded"), scheduled: true }, run("2", "Sauvegarder", "succeeded")];
+      const results = origin === "unscheduled" ? all.filter((r) => !("scheduled" in r)) : all;
+      return { results, count: results.length, next: null };
+    });
+    show();
+    expect(await screen.findByText("Sauvegarder")).toBeInTheDocument();
+    expect(screen.queryByText("Relevé horaire")).not.toBeInTheDocument();
+    expect(screen.getByText(/Planifiées masquées/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Origine"), "");
+    expect(await screen.findByText("Relevé horaire")).toBeInTheDocument();
+    expect(screen.getByText("Planifiée")).toBeInTheDocument();
+    expect(screen.queryByText(/Planifiées masquées/)).not.toBeInTheDocument();
+  });
 });

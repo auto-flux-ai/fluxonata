@@ -205,6 +205,8 @@ export interface WorkflowRun {
   needs_decision: boolean;
   /** A lancé des sous-workflows (étape Workflow, boucles) : la liste les replie sous cette ligne. */
   has_children?: boolean;
+  /** Lancée par une planification (et non à la main, par un webhook…). */
+  scheduled?: boolean;
   cancel_requested: boolean;
   /** Runner imposé à cette exécution (réglage du workflow ou hérité du parent), figé au lancement ; null : choix automatique. */
   runner?: { name: string; inherited: boolean } | null;
