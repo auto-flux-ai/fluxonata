@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**API store**
+
+- MCP de conception : le topic listes signale la coupe silencieuse a 200 options et enseigne le parametre q (combobox) et la liste en deux temps ; tests
+- API store : lecture du cache avec recherche cote serveur (?q=, filtre des listes de la valeur, filter {q,total,kept}) ; guide MCP : listes et cache ; tests
+
+## Modifications
+
 **API store : lecture du cache par GET ; MCP : outils de lecture de l'API store**
 
 - API store : lecture du cache d'un workflow par GET (clé de souscription) ; MCP de conception : outils de lecture list_api_products et get_api_product, rubrique api_store

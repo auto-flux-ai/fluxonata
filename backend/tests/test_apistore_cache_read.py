@@ -102,3 +102,39 @@ def test_reads_have_their_own_quota_and_are_logged_without_the_value(store):
         str(vars(u)) for u in UsageEvent.objects.all()
     )
     assert "valeur-visible" not in blob
+
+
+def search(raw, q):
+    return APIClient().get(
+        f"{BASE}/store/p1/workflows/hello/cache/", {"environment": "test", "q": q}, HTTP_AUTHORIZATION=f"Bearer {raw}"
+    )
+
+
+def test_q_keeps_only_the_matching_items_and_says_how_many(store):
+    _, _, raw = active_key(store)
+    publish_cache(
+        store, value={"rows": [{"name": "ds-prod-01"}, {"name": "DS-Test-02"}, {"name": "backup"}], "generated": "x"}
+    )
+    whole = read(raw).json()
+    assert len(whole["value"]["rows"]) == 3 and "filter" not in whole
+    body = search(raw, "DS-").json()
+    assert [i["name"] for i in body["value"]["rows"]] == ["ds-prod-01", "DS-Test-02"]  # sans tenir compte de la casse
+    assert body["value"]["generated"] == "x"  # ce qui n'est pas une liste est rendu tel quel
+    assert body["filter"] == {"q": "DS-", "total": 3, "kept": 2}
+
+
+def test_q_filters_a_list_value_and_a_blank_q_filters_nothing(store):
+    _, _, raw = active_key(store)
+    publish_cache(store, value=["alpha", "beta", "gamma"])
+    assert search(raw, "ta").json()["value"] == ["beta"]
+    assert search(raw, "zzz").json()["value"] == []  # aucune correspondance : liste vide, pas d'erreur
+    blank = search(raw, "  ").json()
+    assert blank["value"] == ["alpha", "beta", "gamma"] and "filter" not in blank
+
+
+def test_a_search_is_one_read_and_a_long_q_is_cut_not_refused(store):
+    sub, _, raw = active_key(store)
+    publish_cache(store, value=["x" * 300, "y"])
+    r = search(raw, "x" * 500)
+    assert r.status_code == 200 and len(r.json()["filter"]["q"]) == 100
+    assert UsageEvent.objects.filter(subscription=sub, outcome="cache_read").count() == 1

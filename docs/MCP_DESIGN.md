@@ -55,6 +55,8 @@ Une demande en langage courant, sans invite, suffit donc aussi ; les invites don
 
 **Formulaires : accès complet.** `create_form` / `update_form` portent toute la définition de l'éditeur : champs, grille de 12 colonnes, règles, valeurs calculées, listes dynamiques (`source`), contrôles personnalisés, `style` et `css` (le serveur normalise le CSS et refuse `url()`, `@import`, `position: fixed`, `!important`… avec la ligne en faute). Format et exemples validés : `get_authoring_guide` (rubriques `form`, `listes`, `controles`).
 
+**Grosses listes dynamiques (2026-12-17).** Le topic `listes` du guide dit désormais que la lecture d'une liste est **coupée à 200 options sans erreur** (sans `sort`, les 200 premières ; avec `sort`, tout est lu puis coupé), et que la saisie d'une liste lue une seule fois ne filtre que ces 200. Il enseigne les deux solutions : le paramètre **`q`** (type `combobox` uniquement : `path: "/…?q={q}"`, `params: ["q"]`, appel refait 300 ms après la dernière frappe) et la liste **en deux temps** (un champ qui réduit, puis une liste qui en dépend).
+
 ### 3 bis. Suivre les exécutions et demander un lancement (dev et recette)
 | Outil | Effet |
 |---|---|

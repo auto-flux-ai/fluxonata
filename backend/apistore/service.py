@@ -4,6 +4,7 @@ Toute décision d'accès passe par `invoke` : l'interface et l'API d'administrat
 Les workflows s'exécutent sous l'identité `run_as` de la souscription, via `runs.engine.start_run` : la gouvernance habituelle s'applique.
 """
 
+import json
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -357,6 +358,35 @@ def read_cache(key: ApiKey, workflow_slug: str, environment: str) -> dict:
         raise
     ApiKey.objects.filter(pk=key.pk).update(last_used_at=timezone.now())
     return result
+
+
+MAX_CACHE_QUERY = 100
+
+
+def _matches(item, needle: str) -> bool:
+    text = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False, default=str)
+    return needle in text.lower()
+
+
+def filter_cache_value(value, query: str):
+    """Garde, dans une valeur de cache, les éléments des listes qui contiennent `query` (sans tenir compte de la casse).
+
+    Une liste est filtrée ; un objet l'est liste par liste, au premier niveau (`{"rows": [...]}`) ; le reste est rendu tel quel.
+    Renvoie (valeur filtrée, nombre d'éléments avant, nombre gardés)."""
+    needle = query.strip().lower()[:MAX_CACHE_QUERY]
+    if isinstance(value, list):
+        kept = [i for i in value if _matches(i, needle)]
+        return kept, len(value), len(kept)
+    if not isinstance(value, dict):
+        return value, 0, 0
+    out, total, kept_n = {}, 0, 0
+    for name, part in value.items():
+        if isinstance(part, list):
+            kept = [i for i in part if _matches(i, needle)]
+            total, kept_n, out[name] = total + len(part), kept_n + len(kept), kept
+        else:
+            out[name] = part
+    return out, total, kept_n
 
 
 def _read_cache_locked(sub: Subscription, product: Product, plan: Plan, workflow_slug: str, environment: str) -> dict:

@@ -440,6 +440,41 @@ def test_the_dynamic_list_example_is_a_valid_form_and_reads_a_real_shaped_reply(
     ]
 
 
+def test_the_listes_topic_warns_about_the_silent_cut_at_200_and_teaches_the_search_parameter():
+    text = guide("listes")["guide"]
+    assert all(
+        w in text for w in ("200 options", "SANS erreur", "combobox", "{q}", "300 ms", "UNE fois", "cache/?environment")
+    )
+
+
+def test_a_large_list_read_through_the_search_parameter_is_a_valid_source_and_is_cut_at_200():
+    """Ce que le guide promet : `q` est un paramètre valide, `{q}` entre dans l'adresse, et au-delà de 200 éléments la lecture est coupée."""
+    from triggers import lookups
+
+    source = {
+        "connection": "vc",
+        "path": "/datastores?q={q}",
+        "params": ["q"],
+        "items_path": "items",
+        "value_path": "id",
+        "label_path": "name",
+    }
+    definition = {
+        "version": 1,
+        "sections": [
+            {
+                "id": "s1",
+                "title": "Stockage",
+                "fields": [{"key": "ds", "type": "combobox", "label": "Datastore", "source": source}],
+            }
+        ],
+    }
+    assert formengine.check_definition(definition) == {}
+    reply = {"items": [{"id": f"ds{i}", "name": f"datastore {i}"} for i in range(600)]}
+    assert len(lookups.to_options(reply, source)) == 200  # coupé sans erreur
+    assert lookups.to_options(reply, source)[0]["value"] == "ds0"  # sans tri : les premiers sont gardés
+
+
 def test_the_listes_topic_teaches_the_shape_driven_choice_and_the_cascade():
     text = guide("listes")["guide"]
     assert text.startswith("LISTES DYNAMIQUES") and all(
