@@ -1,0 +1,161 @@
+{
+  "agent": {
+    "answer": "string",
+    "iterations": "integer",
+    "simulated": "boolean",
+    "steps": "array",
+    "stopped": "string"
+  },
+  "approval": {
+    "approved": "boolean",
+    "comment": "string",
+    "decided_by": "string"
+  },
+  "ask": {
+    "answered_at": "string",
+    "answered_by": "string",
+    "answers": "object",
+    "turn": "integer"
+  },
+  "cache": {
+    "age_seconds": "integer",
+    "deleted": "boolean",
+    "expires_at": "string",
+    "found": "boolean",
+    "key": "string",
+    "rebuilt": "boolean",
+    "size_bytes": "integer",
+    "value": null,
+    "version": "integer",
+    "written": "boolean"
+  },
+  "condition": {
+    "result": "boolean"
+  },
+  "feed": {
+    "count": "integer",
+    "filtered": "integer",
+    "format": "string",
+    "items": "array",
+    "link": "string",
+    "read": "integer",
+    "simulated": "boolean",
+    "title": "string"
+  },
+  "file": {
+    "file": "object",
+    "name": "string",
+    "size": "integer"
+  },
+  "foreach": {
+    "count": "integer",
+    "results": "array"
+  },
+  "http": {
+    "body": null,
+    "file": "object",
+    "headers": "object",
+    "ok": "boolean",
+    "simulated": "boolean",
+    "status": "integer"
+  },
+  "http_public": {
+    "body": null,
+    "file": "object",
+    "headers": "object",
+    "ok": "boolean",
+    "simulated": "boolean",
+    "status": "integer"
+  },
+  "join": {},
+  "ldap": {
+    "count": "integer",
+    "rows": "array",
+    "simulated": "boolean",
+    "truncated": "boolean"
+  },
+  "model": {
+    "html": "string",
+    "images": "array",
+    "markdown": "string",
+    "text": "string",
+    "title": "string"
+  },
+  "race": {
+    "value": null,
+    "winner": "string",
+    "winner_name": "string"
+  },
+  "schedule": {
+    "id": "string",
+    "immediate": "boolean",
+    "run_at": "string",
+    "run_at_local": "string",
+    "version": "string",
+    "workflow": "string"
+  },
+  "sftp": {
+    "content": null,
+    "count": "integer",
+    "entries": "array",
+    "file": "object",
+    "operation": "string",
+    "path": "string",
+    "simulated": "boolean"
+  },
+  "smtp": {
+    "message_id": "string",
+    "recipients": "integer",
+    "sent": "boolean",
+    "simulated": "boolean"
+  },
+  "sql": {
+    "columns": "array",
+    "count": "integer",
+    "rows": "array",
+    "simulated": "boolean",
+    "truncated": "boolean"
+  },
+  "ssh": {
+    "connected": "boolean",
+    "duration_ms": "integer",
+    "error": "object",
+    "error_type": "string",
+    "failed_count": "integer",
+    "failed_step": "string",
+    "hops": "array",
+    "results": "array",
+    "session": "string",
+    "simulated": "boolean",
+    "status": "string",
+    "truncated": "boolean",
+    "uncertain": "boolean"
+  },
+  "switch": {
+    "result": "string"
+  },
+  "vault": {
+    "count": "integer",
+    "entries": "array",
+    "items": "object",
+    "keys": "array",
+    "mount": "string",
+    "path": "string",
+    "refs": "object",
+    "simulated": "boolean",
+    "truncated": "boolean",
+    "vault": "string",
+    "version": null
+  },
+  "wait": {},
+  "wait_resume": {
+    "payload": "object",
+    "resumed": "boolean"
+  },
+  "while": {
+    "iterations": "integer",
+    "last": "object",
+    "results": "array",
+    "stopped": "string"
+  }
+}

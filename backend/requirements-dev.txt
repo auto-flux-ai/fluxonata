@@ -1,0 +1,14 @@
+pytest==9.1.1
+pytest-django==4.14.0
+ruff==0.17.2
+cyclonedx-bom==7.5.0
+pip-audit==2.10.1
+mypy==2.4.1
+django-stubs==6.1.2
+djangorestframework-stubs==3.18.2
+types-jsonschema==4.26.0.20261006
+types-paramiko==5.1.0.20261030
+types-ldap3==2.9.13.20261107
+types-PyMySQL==1.2.4.20261111
+types-gunicorn==26.2.0.20261008
+lxml-stubs==0.5.1

@@ -1,0 +1,34 @@
+# Versions exactes de toutes les dépendances d'exécution (directes et transitives) de backend/requirements.txt.
+# Source : fermeture résolue sur la pile testée (Python 3.14.4) et vérifiée à l'identique sous Python 3.13 (`pip install --dry-run`).
+# Usage : pip install -r backend/requirements.txt -c backend/constraints.txt
+# Mise à jour volontaire : modifier requirements.txt, réinstaller sans contrainte, régénérer ce fichier, rejouer pip-audit et les tests.
+asgiref==3.13.0
+attrs==26.1.0
+bcrypt==5.0.0
+certifi==2026.10.23
+cffi==2.1.1
+cryptography==50.0.2
+django==6.1.2
+djangorestframework==3.18.3
+drf-spectacular==0.30.0
+gunicorn==26.2.0
+inflection==0.5.1
+invoke==3.0.3
+joserfc==1.7.7
+jsonschema-specifications==2025.9.1
+jsonschema==4.26.0
+ldap3==2.9.1
+lxml==6.1.3
+paramiko==5.1.0
+psycopg-binary==3.3.6
+psycopg==3.3.6
+pyasn1==0.6.5
+pycparser==3.12
+pymysql==1.2.3
+pynacl==1.6.2
+pyyaml==6.0.3
+referencing==0.37.0
+rpds-py==2026.9.1
+signxml==5.3.1
+sqlparse==0.6.0
+uritemplate==4.2.0

@@ -1,0 +1,8 @@
+[Unit]
+Description=Essai de restauration de la dernière sauvegarde Fluxonata (dans une base jetable)
+OnFailure=fluxonata-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/fluxonata
+ExecStart=/opt/fluxonata/scripts/restore-test.sh
