@@ -254,3 +254,123 @@ def test_the_new_settings_are_known_fields_not_ignored_ones(serveur, ws):
     assert any(
         x["level"] == "error" for x in validate(graph, ws, "w")
     )  # les expressions du filtre sont vérifiées comme les autres
+
+
+# ------------------------------------------------------------------------------------------------ set_metadata
+def reconfigure(admin, fv, **over):
+    """Le coffre `ssh-keys` (déjà déclaré par la fixture) reçoit d'autres réglages."""
+    body = {
+        "address": fv.address,
+        "role_id": external.config().role_id,
+        "kv_mount": "ssh-keys",
+        "base_prefix": "",
+        "read_only": True,
+        "allow_values": False,
+        "enabled": True,
+        **over,
+    }
+    assert client_for(admin).put("/api/v1/platform/vaults/ssh-keys/", body, format="json").status_code == 200
+    external.forget()
+
+
+def writable(admin, fv, **over):
+    """Le coffre `ssh-keys` devient modifiable : pas en lecture seule, motif accordé en écriture."""
+    reconfigure(admin, fv, read_only=False, **over)
+    client_for(admin).put(
+        "/api/v1/platform/vaults/ssh-keys/grants/team-a/",
+        {"grants": [{"pattern": "ssh-keys/*", "writable": True}]},
+        format="json",
+    )
+    external.forget()
+    fv.requests.clear()
+
+
+def test_set_metadata_adds_changes_and_removes_keys_and_keeps_the_others(serveur, ws, world, admin):
+    writable(admin, serveur)
+    run = run_steps(
+        ws,
+        world,
+        [vn("set_metadata", path="acme", metadata_set={"GW": "false", "owner": "ops"}, metadata_remove=["zone"])],
+    )
+    out = run.steps.get(node_id="v").output
+    assert run.status == "succeeded", run.error
+    assert serveur.meta["ssh-keys/acme"] == {"GW": "false", "owner": "ops"}
+    assert out["set"] == ["GW", "owner"] and out["removed"] == ["zone"] and out["simulated"] is False
+    assert out["custom_metadata"] == {"GW": "false", "owner": "ops"}
+    assert data_calls(serveur) == [] and serveur.patched == ["ssh-keys/acme"]
+
+
+def test_set_metadata_in_test_mode_writes_nothing(serveur, ws, world, admin):
+    writable(admin, serveur)
+    step = node(
+        "v",
+        "vault",
+        name="C",
+        vault="ssh-keys",
+        mode="test",
+        operation="set_metadata",
+        path="acme",
+        metadata_set={"a": "b"},
+    )
+    out = run_steps(ws, world, [step]).steps.get(node_id="v").output
+    assert out["simulated"] is True and out["set"] == ["a"] and serveur.patched == []
+    assert serveur.meta["ssh-keys/acme"] == {"GW": "true", "zone": "A"}
+
+
+def test_set_metadata_is_refused_on_a_read_only_vault_and_without_a_writable_grant(serveur, ws, world, admin):
+    run = run_steps(ws, world, [vn("set_metadata", path="acme", metadata_set={"a": "b"})])  # `serveur` is read-only
+    assert run.error["code"] == "VAULT_READ_ONLY" and serveur.patched == []
+    reconfigure(admin, serveur, read_only=False)  # not read-only, but the grant is not a writable one
+    run = run_steps(ws, world, [vn("set_metadata", path="acme", metadata_set={"a": "b"})], slug="b")
+    assert run.error["code"] == "VAULT_PATH_REFUSED" and "écrire" in run.error["message"] and serveur.patched == []
+
+
+def test_set_metadata_is_refused_when_the_vault_hides_custom_metadata(serveur, ws, world, admin):
+    writable(admin, serveur, allow_metadata=False)
+    run = run_steps(ws, world, [vn("set_metadata", path="acme", metadata_set={"a": "b"})])
+    assert run.error["code"] == "VAULT_METADATA_REFUSED" and serveur.patched == []
+
+
+def test_set_metadata_missing_entry_and_missing_policy_are_two_distinct_errors(serveur, ws, world, admin):
+    writable(admin, serveur)
+    run = run_steps(ws, world, [vn("set_metadata", path="inconnu", metadata_set={"a": "b"})])
+    assert run.error["code"] == "VAULT_NOT_FOUND"
+    serveur.forbidden.add("ssh-keys/metadata/")
+    external.forget()
+    run = run_steps(ws, world, [vn("set_metadata", path="acme", metadata_set={"a": "b"})], slug="b")
+    assert run.error["code"] == "VAULT_FORBIDDEN" and "patch" in run.error["message"]
+
+
+def test_set_metadata_audit_names_the_keys_count_and_never_the_values(serveur, ws, world, admin):
+    writable(admin, serveur)
+    run_steps(ws, world, [vn("set_metadata", path="acme", metadata_set={"owner": "valeur-sensible-42"})])
+    ev = AuditEvent.objects.filter(action="vault.lookup").latest("pk")
+    assert ev.data["operation"] == "set_metadata" and ev.data["keys"] == 1 and ev.data["path"] == "acme"
+    assert "valeur-sensible-42" not in json.dumps(ev.data)
+
+
+@pytest.mark.parametrize(
+    "extra, fragment",
+    [
+        ({}, "indiquez ce qu'il faut"),
+        ({"metadata_set": {"a": 1}}, "texte"),
+        ({"metadata_set": {"a": "b"}, "metadata_remove": ["a"]}, "posée et retirée"),
+        ({"metadata_set": {f"k{i}": "v" for i in range(21)}}, "20 paires"),
+        ({"metadata_set": {"a": "x" * 513}}, "512"),
+        ({"metadata_remove": "a"}, "liste"),
+    ],
+)
+def test_set_metadata_settings_are_checked_at_publication(extra, fragment):
+    problems = lookup.node_problems({"operation": "set_metadata", "path": "acme", **extra})
+    assert problems and fragment in problems[0]
+
+
+def test_write_settings_do_not_go_with_other_operations_and_are_known_fields(serveur, ws):
+    assert lookup.node_problems({"operation": "metadata", "path": "a", "metadata_set": {"a": "b"}})
+    assert lookup.node_problems({"operation": "set_metadata", "path": "a", "metadata_set": {"a": "b"}}) == []
+    assert lookup.node_problems({"operation": "set_metadata", "path": "a", "metadata_set": "{{ x }}"}) == []
+    n = vn("set_metadata", path="acme", metadata_set={"a": "b"}, metadata_remove=["z"])
+    graph = {"inputs": {"type": "object", "required": [], "properties": {}}, "nodes": [n], "edges": [], "outputs": {}}
+    assert "unknown_field" not in [x["code"] for x in validate(graph, ws, "w")]
+    graph["nodes"] = [vn("set_metadata", path="acme", metadata_set={"a": "{{ inputs.inconnue }}"})]
+    assert any(x["level"] == "error" for x in validate(graph, ws, "w"))

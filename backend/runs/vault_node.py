@@ -39,6 +39,14 @@ def _search_like(op: str, node: dict, resolve, ctx: dict) -> dict:
             if node.get(key) not in (None, "", [], {}):
                 spec[key] = resolve(node[key], ctx)
         return spec
+    if op == "set_metadata":
+        put = resolve(node.get("metadata_set", {}), ctx)
+        drop = resolve(node.get("metadata_remove", []), ctx)
+        return {
+            "path": _text(resolve(node.get("path", ""), ctx)),
+            "metadata_set": {str(k): str(v) for k, v in put.items()} if isinstance(put, dict) else {},
+            "metadata_remove": [str(k) for k in drop] if isinstance(drop, list) else [],
+        }
     if op == "check":
         return {
             "path": _text(resolve(node.get("path", ""), ctx)),
@@ -61,9 +69,10 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
             "Demandez son nom à un administrateur de la plate-forme.",
         )
     op = node.get("operation", "search")
-    problems = lookup.node_problems(
-        {**node, **{k: resolve(node[k], ctx) for k in lookup.NEW_SEARCH_PARAMS if k in node}}
-    )
+    resolved = {k: resolve(node[k], ctx) for k in (*lookup.NEW_SEARCH_PARAMS, *lookup.WRITE_PARAMS) if k in node}
+    if isinstance(resolved.get("metadata_set"), dict):  # a number or a flag from an expression is written as its text
+        resolved["metadata_set"] = {k: v if isinstance(v, str) else str(v) for k, v in resolved["metadata_set"].items()}
+    problems = lookup.node_problems({**node, **resolved})
     if problems:
         raise VaultStepError("VAULT_CONFIG", problems[0])
     spec = {
@@ -101,6 +110,15 @@ def simulated_output(spec: dict) -> dict:
             "truncated": False,
             "names": [],
             "paths": [],
+            "simulated": True,
+        }
+    if spec["operation"] == "set_metadata":  # nothing is written: what would be
+        return {
+            "vault": spec["vault"],
+            "mount": spec["mount"],
+            "path": spec["path"],
+            "set": sorted(spec.get("metadata_set") or {}),
+            "removed": sorted(spec.get("metadata_remove") or []),
             "simulated": True,
         }
     if spec["operation"] == "metadata":
@@ -193,6 +211,10 @@ def _run_operation(cfg, spec: dict, workspace) -> dict:
             spec["max_entries"],
             **extra,
         )
+    if op == "set_metadata":
+        return lookup.set_metadata(
+            cfg, workspace, spec["mount"], spec["path"], spec.get("metadata_set"), spec.get("metadata_remove")
+        )
     if op == "metadata":
         return lookup.metadata(cfg, workspace, spec["mount"], spec["path"])
     if op == "check":
@@ -230,6 +252,9 @@ def execute(sr) -> tuple[dict | None, dict | None]:
             "message": exc.message,
             "next_step": "Vérifiez le coffre (Plate-forme → Coffre externe), le chemin et les autorisations de l'espace.",
         }
-    count = len(out.get("items", {})) if spec["operation"] == "read" else out.get("count", 1)
+    if spec["operation"] == "set_metadata":
+        count = len(out["set"]) + len(out["removed"])
+    else:
+        count = len(out.get("items", {})) if spec["operation"] == "read" else out.get("count", 1)
     _audit(sr, spec, started, count, None)
     return {**out, "simulated": False}, None

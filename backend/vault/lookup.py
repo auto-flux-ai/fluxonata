@@ -22,12 +22,13 @@ from .external import (
     kv_capabilities,
     kv_list,
     kv_metadata,
+    kv_metadata_patch,
     kv_read,
     require_allowed,
     require_enabled,
 )
 
-OPERATIONS = ("search", "read", "metadata", "check")
+OPERATIONS = ("search", "read", "metadata", "check", "set_metadata")
 PREFIX = "vault-ref:"
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 HANDLE = re.compile(
@@ -58,6 +59,12 @@ NEW_SEARCH_PARAMS = (
     "updated_before",
     "updated_after",
 )
+
+
+WRITE_PARAMS = ("metadata_set", "metadata_remove")
+MAX_WRITE_PAIRS = 20
+MAX_KEY_LEN = 128  # Vault's own limits on custom metadata
+MAX_VALUE_LEN = 512
 
 
 def parse_when(value) -> datetime | None:
@@ -103,6 +110,35 @@ def _param_problems(node: dict, tpl) -> list[str]:
     return out
 
 
+def _write_problems(node: dict, tpl) -> list[str]:
+    """The shape of what `set_metadata` writes (templates `{{ }}` are not judged)."""
+    out: list[str] = []
+    put, drop = node.get("metadata_set"), node.get("metadata_remove")
+    if tpl(put) or tpl(drop):
+        return out
+    if put not in (None, {}):
+        if not isinstance(put, dict) or len(put) > MAX_WRITE_PAIRS:
+            out.append(f"metadata_set : un objet de {MAX_WRITE_PAIRS} paires au plus.")
+        elif not all(isinstance(k, str) and 0 < len(k) <= MAX_KEY_LEN for k in put) or not all(
+            isinstance(v, str) and len(v) <= MAX_VALUE_LEN for v in put.values()
+        ):
+            out.append(
+                f"metadata_set : des clés (1 à {MAX_KEY_LEN} caractères) et des valeurs en texte ({MAX_VALUE_LEN} au plus)."
+            )
+    if drop not in (None, []) and not (
+        isinstance(drop, list)
+        and len(drop) <= MAX_WRITE_PAIRS
+        and all(isinstance(k, str) and 0 < len(k) <= MAX_KEY_LEN for k in drop)
+    ):
+        out.append(f"metadata_remove : une liste de {MAX_WRITE_PAIRS} noms de clés au plus.")
+    if not out:
+        if not put and not drop:
+            out.append("metadata_set ou metadata_remove : indiquez ce qu'il faut ajouter ou retirer.")
+        elif isinstance(put, dict) and isinstance(drop, list) and set(put) & set(drop):
+            out.append("Une même clé ne peut être à la fois posée et retirée.")
+    return out
+
+
 def node_problems(node: dict) -> list[str]:
     """What is wrong with the settings of a « Coffre » step (the same rules at publication and at run time). Templates `{{ }}` are not judged."""
 
@@ -112,12 +148,17 @@ def node_problems(node: dict) -> list[str]:
     op = node.get("operation", "search")
     out: list[str] = []
     if op not in OPERATIONS:
-        out.append("Opération : search, read, metadata ou check.")
+        out.append("Opération : search, read, metadata, check ou set_metadata.")
     if op != "search":
         used = [k for k in NEW_SEARCH_PARAMS if node.get(k) not in (None, "", [], {}, False)]
         if used:
             out.append(f"{', '.join(used)} : ces paramètres ne vont qu'avec l'opération search.")
-    if op in ("read", "metadata") and not str(node.get("path") or "").strip():
+    written = [k for k in WRITE_PARAMS if node.get(k) not in (None, "", [], {})]
+    if op != "set_metadata" and written:
+        out.append(f"{', '.join(written)} : ces paramètres ne vont qu'avec l'opération set_metadata.")
+    if op == "set_metadata":
+        out += _write_problems(node, tpl)
+    if op in ("read", "metadata", "set_metadata") and not str(node.get("path") or "").strip():
         out.append("Indiquez le chemin de l'entrée.")
     out += _param_problems(node, tpl)
     return out
@@ -275,6 +316,32 @@ def metadata(cfg, workspace, mount: str, path: str) -> dict:
     }
     if cfg.allow_metadata:
         out["custom_metadata"] = {str(k): str(v) for k, v in (meta.get("custom_metadata") or {}).items()}
+    return out
+
+
+def set_metadata(cfg, workspace, mount: str, path: str, put: dict | None, drop: list | None) -> dict:
+    """Adds, changes or removes custom metadata keys of one existing entry (the others stay). Writes need the right to write on the path
+    (the workspace's area or a writable grant) and a vault that is not read-only and shows custom metadata. Only `/metadata/` is touched:
+    no value is read or written. The answer names the keys, never what they hold."""
+    mount = clean_path(mount, "point de montage")
+    path = clean_path(path)
+    require_allowed(cfg, workspace, mount, path, write=True)
+    if not cfg.allow_metadata:
+        raise ExternalVaultError(
+            "VAULT_METADATA_REFUSED", f"Le coffre « {cfg.name} » ne livre ni ne modifie les métadonnées personnalisées."
+        )
+    put, drop = dict(put or {}), list(drop or [])
+    problems = _write_problems({"metadata_set": put, "metadata_remove": drop}, lambda v: False)
+    if problems:
+        raise ExternalVaultError("VAULT_CONFIG", problems[0])
+    kv_metadata_patch(cfg, mount, path, {**{k: None for k in drop}, **put})
+    out = {"vault": cfg.name, "mount": mount, "path": path, "set": sorted(put), "removed": sorted(drop)}
+    try:  # the resulting state, when the AppRole may read it back (the write is done either way)
+        now = kv_metadata(cfg, mount, path)
+        out["custom_metadata"] = {str(k): str(v) for k, v in (now.get("custom_metadata") or {}).items()}
+        out["updated_time"] = now.get("updated_time")
+    except ExternalVaultError:
+        pass
     return out
 
 

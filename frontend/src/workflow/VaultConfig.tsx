@@ -53,6 +53,7 @@ export function VaultConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (pa
           <option value="read">Lire une entrée</option>
           <option value="metadata">Lire les métadonnées d'une entrée (versions, dates)</option>
           <option value="check">Vérifier les droits de l'AppRole</option>
+          <option value="set_metadata">Ajouter ou retirer des métadonnées d'une entrée</option>
         </select>
       </div>
       <div className="field">
@@ -127,6 +128,40 @@ export function VaultConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (pa
             <label htmlFor="vl-path">Chemin de l'entrée</label>
             <input id="vl-path" value={node.path ?? ""} placeholder="fluxonata/mon-espace/app/db" onChange={(e) => onUpdate({ path: e.target.value })} />
           </div>
+          {op === "set_metadata" && (
+            <>
+              <div className="field">
+                <HelpTip>
+                  Une paire « clé=valeur » par ligne ; une clé déjà présente est remplacée, les autres métadonnées restent. Seules les métadonnées sont
+                  modifiées, jamais les valeurs du secret. Il faut le droit d'écrire sur le chemin ; en mode test, rien n'est écrit.
+                </HelpTip>
+                <label htmlFor="vl-set">Métadonnées à poser</label>
+                <textarea
+                  id="vl-set"
+                  rows={3}
+                  className="mono"
+                  value={pairs(node.metadata_set)}
+                  placeholder="GW=true"
+                  onChange={(e) => onUpdate({ metadata_set: parsePairs(e.target.value) })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="vl-rm">Clés à retirer (séparées par des virgules)</label>
+                <input
+                  id="vl-rm"
+                  value={Array.isArray(node.metadata_remove) ? node.metadata_remove.join(", ") : ""}
+                  placeholder="ancienne-cle"
+                  onChange={(e) => {
+                    const l = e.target.value
+                      .split(",")
+                      .map((k) => k.trim())
+                      .filter(Boolean);
+                    onUpdate({ metadata_remove: l.length ? l : undefined });
+                  }}
+                />
+              </div>
+            </>
+          )}
           {op === "read" && (
             <>
               <div className="field">

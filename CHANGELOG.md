@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Coffre : operation set_metadata (poser ou retirer des metadonnees personnalisees d'une entree)**
+
+- Coffre : operation set_metadata (poser ou retirer des metadonnees personnalisees d'une entree, PATCH sur /metadata/ seulement, droits d'ecriture, mode test simule, journal sans valeur)
+
+## Modifications
+
 **Coffre : les parametres de recherche sur les metadonnees sont des champs connus de l'etape**
 
 - Coffre : les parametres de recherche sur les metadonnees sont des champs connus de l'etape (plus d'avertissement champ ignore)

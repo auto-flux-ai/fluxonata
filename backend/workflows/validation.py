@@ -618,7 +618,7 @@ _KNOWN_KEYS = _COMMON_KEYS | set(
     "merge_mode left_by right_by count skip fields aggregates pagination resume form title instructions sections allow_self_approval "
     "workflow items item_input max_iterations concurrency provider prompt skill skill_version output_schema connections "
     "playbook roles required_tags auth idempotent language script bindings outputs timeout_seconds code message "
-    "max_response_kb inherit_settings vault mount prefix contains version keys max_entries metadata metadata_has include_metadata recursive max_depth updated_before updated_after url item_filter max_items only_matching form intro prefill allow_back cookie_jar".split()
+    "max_response_kb inherit_settings vault mount prefix contains version keys max_entries metadata metadata_has include_metadata metadata_set metadata_remove recursive max_depth updated_before updated_after url item_filter max_items only_matching form intro prefill allow_back cookie_jar".split()
 )
 # steps whose fields are few and documented: the other kinds' fields (« body » of an HTTP call…) are flagged there too
 _STRICT_KEYS = {
@@ -1198,6 +1198,8 @@ _EXPRESSIONS_AFTER_INPUTS = {
         "keys",
         "metadata",
         "metadata_has",
+        "metadata_set",
+        "metadata_remove",
         "updated_before",
         "updated_after",
     ),

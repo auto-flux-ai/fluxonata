@@ -69,7 +69,8 @@ def require_enabled(name: str | None = None) -> VaultConfig:
 
 def operations_of(cfg: VaultConfig) -> list[str]:
     """What a « Coffre » step may do with this vault (a names-only vault still offers `read`: it gives the names of the keys)."""
-    return ["search", "read", "metadata", "check"]
+    ops = ["search", "read", "metadata", "check"]
+    return ops + ["set_metadata"] if cfg.allow_metadata and not cfg.read_only else ops
 
 
 def available() -> bool:
@@ -188,11 +189,13 @@ def _context(cfg: VaultConfig) -> ssl.SSLContext | None:
     return ctx
 
 
-def _http(cfg: VaultConfig, method: str, path: str, body=None, token: str = "") -> tuple[int, dict]:
+def _http(
+    cfg: VaultConfig, method: str, path: str, body=None, token: str = "", content_type: str = "application/json"
+) -> tuple[int, dict]:
     url = f"{cfg.address.rstrip('/')}/v1/{path.lstrip('/')}"
     headers = {"Accept": "application/json"}
     if body is not None:
-        headers["Content-Type"] = "application/json"
+        headers["Content-Type"] = content_type
     if cfg.namespace:
         headers["X-Vault-Namespace"] = cfg.namespace
     if token:
@@ -264,16 +267,23 @@ def _client_token(cfg: VaultConfig) -> str:
     return _login(cfg)
 
 
-def request(cfg: VaultConfig, method: str, path: str, body=None) -> tuple[int, dict]:
+def request(
+    cfg: VaultConfig, method: str, path: str, body=None, content_type: str = "application/json"
+) -> tuple[int, dict]:
     """An authenticated call; logs in again once if the token was refused. Raises ExternalVaultError for any failure."""
-    status, data = _http(cfg, method, path, body, _client_token(cfg))
+    extra = {} if content_type == "application/json" else {"content_type": content_type}
+    status, data = _http(cfg, method, path, body, _client_token(cfg), **extra)
     if status == 403 and "permission denied" in _errors(data).lower():
         # either the token expired early or the AppRole policy lacks this path: try a fresh login once
         forget()
-        status, data = _http(cfg, method, path, body, _login(cfg))
+        status, data = _http(cfg, method, path, body, _login(cfg), **extra)
     if status == 403:
         clean = path.split("?")[0]
-        capability = "list" if "list=true" in path else {"GET": "read", "DELETE": "delete"}.get(method, "create/update")
+        capability = (
+            "list"
+            if "list=true" in path
+            else {"GET": "read", "DELETE": "delete", "PATCH": "patch"}.get(method, "create/update")
+        )
         raise ExternalVaultError(
             "VAULT_FORBIDDEN",
             f"Refus de Vault (pas de Fluxonata) : la politique de l'AppRole n'a pas la capacité « {capability} » sur « {clean} ».",
@@ -331,6 +341,22 @@ def kv_metadata(cfg: VaultConfig, mount: str, path: str) -> dict:
             "VAULT_BAD_RESPONSE", f"Réponse inattendue du coffre pour les métadonnées de « {mount}/{path} »."
         )
     return inner
+
+
+def kv_metadata_patch(cfg: VaultConfig, mount: str, path: str, custom: dict) -> None:
+    """Adds, changes or removes (value None) custom metadata keys of one entry: a merge patch on `/metadata/` (KV v2). NEVER `/data/`:
+    no value is read nor written, and the other keys, the versions and the settings of the entry are left as they are."""
+    if getattr(cfg, "read_only", False):
+        raise ExternalVaultError(
+            "VAULT_READ_ONLY", f"Le coffre « {cfg.name} » est en lecture seule : rien n'y est écrit."
+        )
+    request(
+        cfg,
+        "PATCH",
+        f"{mount}/metadata/{path.strip('/')}",
+        {"custom_metadata": custom},
+        content_type="application/merge-patch+json",
+    )
 
 
 def kv_capabilities(cfg: VaultConfig, paths: list[str]) -> dict[str, list[str]]:

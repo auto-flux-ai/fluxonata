@@ -56,6 +56,17 @@ describe("Configuration du nœud Coffre", () => {
     expect(screen.queryByLabelText("Clés à décrire (facultatif)")).toBeNull();
   });
 
+  it("modifier les métadonnées : chemin, paires à poser (une par ligne) et clés à retirer", () => {
+    const onUpdate = wrap({ ...base, operation: "set_metadata" } as GraphNode);
+    fireEvent.change(screen.getByLabelText("Chemin de l'entrée"), { target: { value: "a/b" } });
+    expect(onUpdate).toHaveBeenCalledWith({ path: "a/b" });
+    fireEvent.change(screen.getByLabelText("Métadonnées à poser"), { target: { value: "GW=true\nowner = ops" } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ metadata_set: { GW: "true", owner: "ops" } });
+    fireEvent.change(screen.getByLabelText("Clés à retirer (séparées par des virgules)"), { target: { value: "zone, ancienne" } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ metadata_remove: ["zone", "ancienne"] });
+    expect(screen.queryByLabelText("Clés à décrire (facultatif)")).toBeNull();
+  });
+
   it("lecture : chemin, clés séparées par des virgules, et rappel qu'aucune valeur n'est en sortie", () => {
     const onUpdate = wrap({ ...base, operation: "read" } as GraphNode);
     fireEvent.change(screen.getByLabelText("Chemin de l'entrée"), { target: { value: "a/b" } });

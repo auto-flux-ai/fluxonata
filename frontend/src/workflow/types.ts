@@ -150,6 +150,8 @@ export interface GraphNode {
   metadata?: Record<string, string>;
   metadata_has?: string[];
   include_metadata?: boolean;
+  metadata_set?: Record<string, string>;
+  metadata_remove?: string[];
   recursive?: boolean;
   max_depth?: number;
   updated_before?: string;
