@@ -59,6 +59,10 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
     method = str(fields["method"]).upper()
     if method not in http_node.METHODS:
         raise HttpStepError("HTTP_CONFIG", f"Méthode inconnue : {method}.")
+    if node.get("cookie_jar") not in (None, "none"):
+        raise HttpStepError(
+            "HTTP_CONFIG", "Jar de cookies : réservé à l'étape « Requête HTTP » (il est lié à une connexion)."
+        )
     url = with_query(url, fields["query"])
     clean = http_node._clean_headers(fields["headers"])
     raw, body_file, parts = http_node._request_body(fields, clean)

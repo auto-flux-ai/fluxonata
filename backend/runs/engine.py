@@ -45,6 +45,7 @@ from . import (
     alerts,
     ansible_step,
     ask,
+    cookie_store,
     feed_node,
     http_node,
     http_public_node,
@@ -382,6 +383,8 @@ def advance(run_id, only_if_due: bool = False) -> bool:
             return False
         processed = _advance_locked(run)
         _schedule_next_check(run)
+        if run.status not in (R.RUNNING, R.COMPENSATING):  # succeeded, failed or cancelled: the cookie jars go with it
+            cookie_store.release(run)
         return processed
 
 

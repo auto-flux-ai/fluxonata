@@ -223,6 +223,51 @@ function IntegrationConfig({
 /** `open` : l'étape « sans authentification » : une adresse écrite dans l'étape, aucune connexion, rien n'est ajouté à la requête. */
 const EXPR = "__expr__";
 
+const JAR_NAME_MAX = 32;
+
+/** « Session par cookie » : `cookie_jar` = absent/« none » (aucune), « run » (un jar pour ce run) ou « run:<nom> » (un jar à part). */
+function CookieJarField({ node, onUpdate }: { node: GraphNode; onUpdate: (patch: Partial<GraphNode>) => void }) {
+  const value = node.cookie_jar ?? "none";
+  const named = value.startsWith("run:");
+  const mode = named ? "named" : value === "run" ? "run" : "none";
+  const set = (cookie_jar: GraphNode["cookie_jar"]) => onUpdate({ cookie_jar: cookie_jar === "none" ? undefined : cookie_jar });
+  return (
+    <div className="field">
+      <HelpTip>
+        Pour une API qui garde sa session dans un cookie (ex. un service SOAP sur `/sdk` : la connexion renvoie un cookie que tous les appels suivants doivent
+        renvoyer). Les cookies reçus sont renvoyés aux étapes suivantes du même run, vers la même connexion et la même adresse, sans jamais être lisibles dans
+        le workflow ni les journaux ; ils sont détruits à la fin du run. Réglez la même valeur sur chaque étape de la session. Un jar à part sert à garder deux
+        sessions de la même connexion séparées (session A entre les étapes 1 et 3, session B entre 2 et 4).
+      </HelpTip>
+      <label htmlFor="http-cookie-jar">Session par cookie</label>
+      <select id="http-cookie-jar" value={mode} onChange={(e) => set(e.target.value === "named" ? "run:session" : e.target.value === "run" ? "run" : "none")}>
+        <option value="none">Aucune (les cookies ne sont pas conservés)</option>
+        <option value="run">Conserver pour ce run (jar partagé)</option>
+        <option value="named">Conserver dans un jar à part…</option>
+      </select>
+      {named && (
+        <>
+          <label htmlFor="http-cookie-jar-name">Nom du jar (a-z, 0-9, _ ou -, 32 caractères au plus)</label>
+          <input
+            id="http-cookie-jar-name"
+            value={value.slice(4)}
+            maxLength={JAR_NAME_MAX}
+            onChange={(e) =>
+              set(
+                `run:${e.target.value
+                  .toLowerCase()
+                  .replace(/[^a-z0-9_-]/g, "")
+                  .slice(0, JAR_NAME_MAX)}`,
+              )
+            }
+          />
+          {value === "run:" && <p className="hint">Indiquez un nom : sans lui, l'étape est refusée à la publication.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; onUpdate: (patch: Partial<GraphNode>) => void; open?: boolean }) {
   const integrations = useWsQuery<{ results: Integration[] }>("integrations", "/integrations/");
   const conns = useWsQuery<{ results: Conn[] }>("connections", "/connections/");
@@ -491,6 +536,7 @@ export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; 
         <input id="http-fail" type="checkbox" checked={node.fail_on_status !== false} onChange={(e) => onUpdate({ fail_on_status: e.target.checked })} />
         <label htmlFor="http-fail">Échouer si le service répond autre chose que 2xx</label>
       </div>
+      {!open && <CookieJarField node={node} onUpdate={onUpdate} />}
       <div className="field">
         <HelpTip>
           Sorties : <code>steps.{node.id}.output.status</code>, <code>.ok</code>, <code>.body</code> (JSON décodé si le service en renvoie),{" "}

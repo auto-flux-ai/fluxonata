@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModeTabs } from "../forms/ModeTabs";
 import { PageHeader } from "../components/PageHeader";
+import { RowIcon } from "../components/RowIcon";
 import { useApp } from "../context";
 import { relativeDate } from "../i18n";
 import { firstProblem, useDashboard, useDashboardActions, useDashboards } from "../dashboards/api";
@@ -432,14 +433,26 @@ export function DashboardPage() {
               actions={
                 draft && (
                   <>
-                    <button type="button" className="btn-s" onClick={() => setOpen({ index: i })} aria-label={`Modifier « ${w.title} »`}>
-                      Modifier
+                    <button
+                      type="button"
+                      className="icon-btn neutral-icon dw-act"
+                      onClick={() => setOpen({ index: i })}
+                      aria-label={`Modifier « ${w.title} »`}
+                      title="Modifier"
+                    >
+                      <RowIcon name="edit" />
                     </button>
-                    <button type="button" className="btn-s" onClick={() => duplicate(i)} aria-label={`Dupliquer « ${w.title} »`}>
-                      Dupliquer
+                    <button
+                      type="button"
+                      className="icon-btn neutral-icon dw-act"
+                      onClick={() => duplicate(i)}
+                      aria-label={`Dupliquer « ${w.title} »`}
+                      title="Dupliquer"
+                    >
+                      <RowIcon name="copy" />
                     </button>
-                    <button type="button" className="btn-s" onClick={() => setRemoving(i)} aria-label={`Supprimer « ${w.title} »`}>
-                      ✕
+                    <button type="button" className="icon-btn dw-act" onClick={() => setRemoving(i)} aria-label={`Supprimer « ${w.title} »`} title="Supprimer">
+                      <RowIcon name="trash" />
                     </button>
                   </>
                 )

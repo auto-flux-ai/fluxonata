@@ -299,9 +299,12 @@ def safe_request(
     timeout: float = 5,
     max_bytes: int = 65536,
     ssl_context: ssl.SSLContext | None = None,
+    set_cookies: list | None = None,
 ):
     """Returns (status, response_headers, body_bytes). Never follows redirects; body truncated at max_bytes.
-    `ssl_context`: a caller-built TLS context (e.g. a private certificate authority); the address checks still apply."""
+    `ssl_context`: a caller-built TLS context (e.g. a private certificate authority); the address checks still apply.
+    `set_cookies`: when a list is given, every `Set-Cookie` line of the answer is appended to it (the returned dict keeps
+    one value per header name, which would lose all but one cookie)."""
     target = validate_url(url)
     conn = _PinnedHTTPS(target, timeout, ssl_context) if target.scheme == "https" else _PinnedHTTP(target, timeout)
     try:
@@ -312,6 +315,8 @@ def safe_request(
             headers={"Host": _host_header(target), "User-Agent": "fluxonata/0.1", **(headers or {})},
         )
         resp = conn.getresponse()
+        if set_cookies is not None:
+            set_cookies.extend(resp.msg.get_all("Set-Cookie") or [])
         return resp.status, dict(resp.getheaders()), resp.read(max_bytes)
     finally:
         conn.close()

@@ -4,6 +4,22 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Jar de cookies par run (cookie_jar) pour l'étape HTTP, jar nommé, liste dans l'éditeur, MCP ; icônes des widgets**
+
+- Cookies d'un run : analyse de Set-Cookie et regles (domaine, chemin, Secure, expiration, origine)
+- Cookies d'un run : jar chiffre par run et par connexion, fusion sous verrou, peremption
+- Etape http : jar de cookies par run (cookie_jar: run), cookies renvoyes a la meme connexion et origine, valeurs masquees
+- Cookies d'un run : jar detruit a la fin du run (reussi, echoue, annule), purge de securite, pas de jar recree apres la fin
+- Jar de cookies : validateur (cookie_jar connu et controle), guide de conception, guide utilisateur, ADR 0046, scenario vCenter simule
+- Jar de cookies nomme par etape (cookie_jar: run:<nom>) : deux sessions d'une meme connexion restent separees
+- Editeur : liste « Session par cookie » dans l'etape Requete HTTP (aucune, pour ce run, jar a part)
+- Tableaux de bord : les actions d'un widget (modifier, dupliquer, supprimer) sont des icones avec infobulle
+- Tableaux de bord : les icones d'un widget en edition sont dans le coin superieur droit
+- MCP de conception : rubrique session_cookie (cookie_jar), exemple valide en 3 etapes, tests d'ecriture, de relecture et de patch
+- Jar de cookies : textes sans nom de produit tiers (service SOAP generique)
+
+## Modifications
+
 **Tableaux de bord : services publics, chemins imbriqués et mosaïque d'état**
 
 - Editeur de graphique : panneau de proprietes court et fenetre a onglets avec apercu en direct

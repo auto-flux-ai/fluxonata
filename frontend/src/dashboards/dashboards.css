@@ -117,8 +117,9 @@
 .wo-frame > .dw { box-sizing: border-box; height: 100%; }
 .wo-badge-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .wg-scale { display: block; transform: scale(.6); transform-origin: top left; width: 166%; height: 166%; }
-.dash-grid.is-editing .dw-h { flex-direction: column; align-items: flex-start; }
-.dash-grid.is-editing .dw-tools { justify-content: flex-start; }
+.dash-grid.is-editing .dw-h { align-items: flex-start; } /* titre à gauche, actions dans le coin supérieur droit */
+.dash-grid.is-editing .dw-h h3 { min-width: 0; flex: 1; padding-top: 4px; }
+.dash-grid.is-editing .dw-tools { justify-content: flex-end; flex-wrap: nowrap; flex: none; }
 .dash-item-actions a.btn-s { text-decoration: none; display: inline-block; border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px; background: var(--surface); color: var(--fg); font-weight: 600; }
 .dash-item-actions a.btn-s:hover { border-color: var(--accent); color: var(--accent); }
 .wo-path { display: flex; gap: 8px; align-items: center; } .wo-path input { flex: 1; min-width: 0; }
@@ -131,3 +132,7 @@
 .ds-tile.tone-warn { background: var(--warn-bg); color: #78350f; border-color: #fcd34d; }
 .ds-tile.tone-bad { background: var(--err-soft); color: #7f1d1d; border-color: #fca5a5; }
 .ds-tile.tone-none { background: var(--bg); color: var(--muted); border-color: var(--border); }
+
+/* Actions d'un widget à l'édition : des icônes (le nom accessible est porté par aria-label, l'infobulle par title). */
+.dw-act { width: 30px; height: 30px; border: 1px solid var(--border); background: var(--surface); }
+.dw-act:hover { border-color: currentColor; }

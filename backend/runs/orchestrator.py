@@ -6,6 +6,7 @@ Stateless by design: everything is recomputed from PostgreSQL, so a crash/restar
 import logging
 import socket
 import threading
+import time
 
 from django.db import close_old_connections
 from django.db.models import Q
@@ -13,7 +14,7 @@ from django.utils import timezone
 
 from core.logging import bind
 
-from . import engine, queueing, registry, scheduled_launch, services
+from . import cookie_store, engine, queueing, registry, scheduled_launch, services
 from .models import ServiceInstance, WorkflowRun
 
 log = logging.getLogger("fluxonata.orchestrator")
@@ -21,6 +22,18 @@ STOP = (
     threading.Event()
 )  # posé par SIGTERM/SIGINT (runs/lifecycle.py) : on finit le tour en cours, puis on sort (AR2.6)
 INSTANCE = f"orchestrator-{socket.gethostname()}"  # un nom par process : plusieurs orchestrateurs ne s'écrasent plus dans le registre (AR4.1)
+
+
+_LAST_PURGE = 0.0
+
+
+def _purge_cookie_jars(every: float = 60.0) -> None:
+    """Safety net for the cookie jars of a run (ADR 0046): the end of a run destroys them, this catches a worker killed
+    before that. At most once a minute."""
+    global _LAST_PURGE
+    if time.monotonic() - _LAST_PURGE >= every:
+        _LAST_PURGE = time.monotonic()
+        cookie_store.purge()
 
 
 def tick() -> int:
@@ -31,6 +44,7 @@ def tick() -> int:
 
     scheduler.fire_due()
     scheduled_launch.fire_due()  # lancements programmés par le nœud « Programmer »
+    _purge_cookie_jars()
     queueing.promote_waiting()  # workflows séquentiels : le plus ancien lancement en attente démarre quand le précédent est fini
     now = timezone.now()
     ids = list(  # seulement les runs « à repasser » (AR4.4) : un run qui attend une minuterie ou une décision n'est pas touché à chaque tour

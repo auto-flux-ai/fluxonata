@@ -28,7 +28,7 @@ from vault import lookup
 from vault.external import ExternalVaultError
 from vault.injection import mask_text
 
-from . import files
+from . import cookie_jar, cookie_store, files
 from .models import StepRun
 
 log = logging.getLogger("fluxonata.http")
@@ -185,7 +185,10 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
     if node.get("response_file") and (node.get("pagination") or fields.get("pagination")):
         raise HttpStepError("HTTP_CONFIG", "Une réponse enregistrée comme fichier ne peut pas être paginée.")
     timeout = node.get("timeout_seconds")
+    mode, jar_name = _cookie_jar_setting(node)
+    jar = ({"cookie_jar": "run"} | ({"cookie_jar_name": jar_name} if jar_name else {})) if mode == "run" else {}
     return {
+        **jar,
         "pagination": _pagination(node.get("pagination") or fields.get("pagination")),
         "fail_if": fields.get("fail_if"),
         "sample": fields.get("sample"),
@@ -203,6 +206,16 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
         "timeout": timeout if isinstance(timeout, int) and 1 <= timeout <= 60 else 15,
         "fail_on_status": node.get("fail_on_status") is not False,
     }
+
+
+def _cookie_jar_setting(node: dict) -> tuple[str, str]:
+    """`cookie_jar`: « none » (default, nothing changes), « run » (the cookies received are sent back to the same
+    connection and origin by the next steps of the same run) or « run:<name> » (a jar of its own, to keep two sessions
+    of one connection apart). Their values are never readable by the workflow. Returns (mode, jar name)."""
+    parsed = cookie_jar.parse_jar_setting(node.get("cookie_jar", "none"))
+    if parsed is None:
+        raise HttpStepError("HTTP_CONFIG", "Jar de cookies : « none » (défaut), « run » ou « run:<nom> ».")
+    return parsed
 
 
 def _fields(node: dict, resolve, ctx: dict) -> dict:
@@ -508,8 +521,64 @@ def _read_body(raw: bytes, status: int, ctype: str, lower: dict, limit: int, sec
     return body, out_headers, html_error
 
 
+class _JarSession:
+    """The cookie jar of one run for one connection during one step: gives the `Cookie` header of a request, keeps what
+    the answer sets, and knows every value to mask. Lives only in the worker's memory, never in a stored spec."""
+
+    def __init__(self, run, connection: str, name: str = ""):
+        self.run, self.connection, self.name = run, connection, name
+        self.jar = cookie_store.load(run, connection, name)
+
+    def header(self, url: str) -> str | None:
+        return cookie_jar.header_for(self.jar, url)
+
+    def absorb(self, lines: list, url: str) -> None:
+        received = [c for c in (cookie_jar.parse_set_cookie(line, url) for line in lines) if c]
+        if received:
+            self.jar = cookie_store.absorb(self.run, self.connection, received, self.name)
+
+    def values(self) -> list:
+        return cookie_jar.values(self.jar)
+
+
+def _mask_cookies(value, values: list):
+    """Hides every cookie value in a response. Values of 4+ characters like any secret; a shorter one only as a whole
+    word (a 3-letter value is no real secret, and hiding it inside other words would damage the answer)."""
+    import re
+
+    if isinstance(value, str):
+        long_ones = [v for v in values if len(v) >= 4]
+        text = mask_text(value, long_ones) if long_ones else value
+        for v in (v for v in values if len(v) < 4):
+            text = re.sub(rf"(?<!\w){re.escape(v)}(?!\w)", "***", text)
+        return text
+    if isinstance(value, dict):
+        return {k: _mask_cookies(v, values) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_cookies(v, values) for v in value]
+    return value
+
+
 def _send(spec: dict, url: str, headers: dict, secrets: list, signer=None) -> tuple[dict | None, dict | None, dict]:
-    """One call. Returns (result, error, response headers). `signer` signs this very request (SigV4)."""
+    """One call. Returns (result, error, response headers). `signer` signs this very request (SigV4).
+    With a cookie jar (`spec["_jar"]`, never stored) the cookies of the jar are sent and the answer's are kept."""
+    session = spec.get("_jar")
+    cookie_lines: list = []
+    if session is not None and (sent := session.header(url)):
+        headers = {**headers, "Cookie": sent}
+    result, error, lower = _send_once(spec, url, headers, secrets, signer, cookie_lines if session else None)
+    if session is None:
+        return result, error, lower
+    if cookie_lines:
+        session.absorb(cookie_lines, url)
+    if result is not None and "_raw" not in result:
+        result = _mask_cookies(result, session.values())
+    return result, error, lower
+
+
+def _send_once(
+    spec: dict, url: str, headers: dict, secrets: list, signer=None, set_cookies: list | None = None
+) -> tuple[dict | None, dict | None, dict]:
     body_bytes = spec.get("_body_bytes") or (spec["body"].encode() if spec["body"] else None)
     limit = int(spec.get("max_bytes") or MAX_RESPONSE)  # a reading of a service for a form may allow a bigger reply
     if signer is not None:
@@ -523,6 +592,7 @@ def _send(spec: dict, url: str, headers: dict, secrets: list, signer=None) -> tu
             timeout=spec["timeout"],
             max_bytes=(MAX_FILE if spec.get("save_file") else limit) + 1,
             ssl_context=netsec.unverified_context() if spec.get("_skip_tls") else None,
+            **({"set_cookies": set_cookies} if set_cookies is not None else {}),
         )
     except netsec.UnsafeURL as exc:
         err = {"code": "HTTP_BLOCKED", "message": f"Adresse refusée : {exc}", "next_step": "Vérifiez la connexion."}
@@ -833,6 +903,11 @@ def execute_spec(
     sent_spec, url, headers, secrets, error = _reveal_handles(spec, url, headers, workspace, creds.secrets)
     if error:
         return None, error
+    if spec.get("cookie_jar") == "run" and run is not None and spec.get("connection"):
+        sent_spec = {
+            **sent_spec,
+            "_jar": _JarSession(run, spec["connection"], spec.get("cookie_jar_name", "")),
+        }  # in memory only: `spec` stays storable
     if spec.get("pagination"):
         result, error = _paginate(sent_spec, url, headers, secrets, creds.signer)
     else:

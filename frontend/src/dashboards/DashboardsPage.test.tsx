@@ -176,6 +176,22 @@ describe("DashboardPage", () => {
     expect(screen.getByText("Astreinte de la semaine : voir le planning.")).toBeInTheDocument();
   });
 
+  it("offers the widget actions as icons (no text), each with its tooltip and accessible name", async () => {
+    const u = userEvent.setup();
+    page();
+    await u.click(await screen.findByRole("button", { name: "Personnaliser" }));
+    for (const [verb, tip] of [
+      ["Modifier", "Modifier"],
+      ["Dupliquer", "Dupliquer"],
+      ["Supprimer", "Supprimer"],
+    ] as const) {
+      const btn = screen.getByRole("button", { name: `${verb} « Échecs »` });
+      expect(btn).toHaveAttribute("title", tip);
+      expect(btn.textContent).toBe(""); // an icon, not a labelled button
+      expect(btn.querySelector("svg")).not.toBeNull();
+    }
+  });
+
   it("duplicates a widget into the first free place, with a new key and a title marked as a copy", async () => {
     const u = userEvent.setup();
     page();

@@ -66,6 +66,8 @@
   "runs/0027_form_interaction",
   "runs/0028_execution_mask_blob",
   "runs/0029_execution_mask_blob_sql_default",
+  "runs/0030_run_cookie_jar",
+  "runs/0031_run_cookie_jar_name",
   "tenancy/0001_initial",
   "tenancy/0002_policyversion_promotion_serviceaccount_apitoken_and_more",
   "tenancy/0003_oidcidentity",

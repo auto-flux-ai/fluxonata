@@ -99,6 +99,8 @@ export interface GraphNode {
   body?: unknown;
   mode?: "test" | "reel";
   fail_on_status?: boolean;
+  /** « run » : les cookies reçus sont renvoyés aux étapes suivantes du même run, vers la même connexion (jamais lisibles) ; « run:<nom> » : un jar à part, pour garder deux sessions d'une même connexion séparées. */
+  cookie_jar?: "none" | "run" | `run:${string}`;
   body_format?: "json" | "form" | "multipart" | "file";
   files?: { field: string; filename?: string; content?: string; file?: unknown; content_type?: string }[];
   file?: unknown;

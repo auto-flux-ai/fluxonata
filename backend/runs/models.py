@@ -333,6 +333,27 @@ class RunFile(models.Model):
         ordering = ["created_at", "id"]
 
 
+class RunCookieJar(models.Model):
+    """The cookies an HTTP step received (`cookie_jar: "run"`), kept ENCRYPTED, for ONE run and ONE connection, so that the
+    next steps of the run (on any worker) send them back. Never readable by a workflow; deleted when the run ends
+    (`runs.cookie_store`), and with the run. Nothing but ciphertext is stored here (ADR 0046)."""
+
+    PURPOSE = "run-cookie-jar"
+
+    run = models.ForeignKey(WorkflowRun, on_delete=models.CASCADE, related_name="cookie_jars")
+    connection = models.CharField(max_length=120)
+    name = models.CharField(max_length=32, blank=True, default="")  # « run:<name> » : a jar of its own (default: none)
+    ciphertext = models.TextField(blank=True)
+    key_id = models.CharField(max_length=16, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "connection", "name"], name="runs_one_cookie_jar_per_name")
+        ]
+
+
 class CallbackDelivery(models.Model):
     """Transactional outbox for outbound run-completion callbacks (retries with backoff, SSRF-checked)."""
 

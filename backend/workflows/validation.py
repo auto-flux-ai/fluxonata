@@ -618,7 +618,7 @@ _KNOWN_KEYS = _COMMON_KEYS | set(
     "merge_mode left_by right_by count skip fields aggregates pagination resume form title instructions sections allow_self_approval "
     "workflow items item_input max_iterations concurrency provider prompt skill skill_version output_schema connections "
     "playbook roles required_tags auth idempotent language script bindings outputs timeout_seconds code message "
-    "max_response_kb inherit_settings vault mount prefix contains version keys max_entries url item_filter max_items only_matching form intro prefill allow_back".split()
+    "max_response_kb inherit_settings vault mount prefix contains version keys max_entries url item_filter max_items only_matching form intro prefill allow_back cookie_jar".split()
 )
 # steps whose fields are few and documented: the other kinds' fields (« body » of an HTTP call…) are flagged there too
 _STRICT_KEYS = {
@@ -795,7 +795,31 @@ def _http_options_issues(n: dict, issues: list) -> None:
         )
 
 
+def _cookie_jar_issues(n: dict, issues: list, allowed: bool = True) -> None:
+    """`cookie_jar`: « none » (default) or « run » (the cookies received are sent back to the same connection, in the same
+    run). Only the « Requête HTTP » step has it: the jar belongs to a connection."""
+    if "cookie_jar" not in n:
+        return
+    from runs import cookie_jar  # the pure parser (no model): imported here, `runs` imports this module
+
+    if not allowed:
+        issues.append(
+            issue(
+                n["id"], "bad_http", "Jar de cookies : réservé à l'étape « Requête HTTP » (il est lié à une connexion)."
+            )
+        )
+    elif cookie_jar.parse_jar_setting(n["cookie_jar"]) is None:
+        issues.append(
+            issue(
+                n["id"],
+                "bad_http",
+                "Jar de cookies : « none » (défaut), « run » ou « run:<nom> » (1 à 32 caractères : a-z, 0-9, _ ou -).",
+            )
+        )
+
+
 def _validate_http(n: dict, workspace, issues: list) -> None:
+    _cookie_jar_issues(n, issues)
     _http_target_issues(n, issues)
     _http_connection_issues(n, workspace, issues)
     _http_options_issues(n, issues)
@@ -803,6 +827,7 @@ def _validate_http(n: dict, workspace, issues: list) -> None:
 
 def _validate_http_public(n: dict, workspace, issues: list) -> None:
     nid = n["id"]
+    _cookie_jar_issues(n, issues, allowed=False)
     url = n.get("url")
     if not isinstance(url, str) or not url.strip():
         issues.append(issue(nid, "missing_url", "Indiquez l'adresse complète du service (https://…)."))
