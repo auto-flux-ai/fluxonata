@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Mise à jour**
+
+- iTop : connexion par jeton (en-tete Auth-Token) en plus du mot de passe, chemin de test prerempli
+
+## Modifications
+
 **Integration iTop (API REST) et fonction d'expression pluck()**
 
 - Integration iTop (API REST : chercher, creer, modifier, faire avancer un ticket, supprimer en simulation, appel libre), fonction d'expression pluck(), iTop de test jetable dans infra/itop-test

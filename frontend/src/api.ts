@@ -157,7 +157,7 @@ export interface WorkflowDetail extends WorkflowSummary {
 }
 export interface IntegrationParam { name: string; label: string; in: "path" | "query" | "body" | "header"; type: "string" | "text" | "integer" | "number" | "boolean" | "object" | "array"; required?: boolean; example?: unknown; default?: unknown; help?: string }
 export interface IntegrationOp { id: string; name: string; description: string; method: string; path: string; params: IntegrationParam[] }
-export interface Integration { slug: string; name: string; category: string; description: string; connection: { kind: string; config: Record<string, string>; setup: string }; operations: IntegrationOp[] }
+export interface Integration { slug: string; name: string; category: string; description: string; connection: { kind: string; config: Record<string, string>; setup: string; also?: { kind: string; label: string; config: Record<string, string>; setup: string }[] }; operations: IntegrationOp[] }
 export interface StepRun {
   node_id: string;
   name: string;

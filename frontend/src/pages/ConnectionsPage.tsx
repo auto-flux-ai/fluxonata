@@ -547,23 +547,34 @@ export function ConnectionsPage() {
                   </span>
                   {/* biome-ignore lint/a11y/useSemanticElements: rôle explicite conservé ; l'élément natif changerait la mise en forme */}
                   <div className="svc-grid" role="group" aria-labelledby="w-tpl-l">
-                    {integrations.map((i) => (
-                      <button
-                        type="button"
-                        key={i.slug}
-                        className="svc"
-                        title={`${i.name} — ${i.category}`}
-                        aria-label={`Service ${i.name}`}
-                        onClick={() => {
-                          setF({ ...f, kind: i.connection.kind, cfg: { ...i.connection.config }, label: i.name, name: i.slug });
-                          setSetup(i.connection.setup);
-                          setStep(1);
-                        }}
-                      >
-                        <BrandIcon slug={i.slug} name={i.name} size={30} />
-                        <span>{i.name.replace(/ \(.*\)$/, "")}</span>
-                      </button>
-                    ))}
+                    {integrations
+                      .flatMap((i) => [
+                        { key: i.slug, slug: i.slug, name: i.name, title: `${i.name} — ${i.category}`, conn: i.connection },
+                        ...(i.connection.also ?? []).map((a) => ({
+                          key: `${i.slug}-${a.kind}`,
+                          slug: i.slug,
+                          name: a.label,
+                          title: `${a.label} — ${i.category}`,
+                          conn: a,
+                        })),
+                      ])
+                      .map((t) => (
+                        <button
+                          type="button"
+                          key={t.key}
+                          className="svc"
+                          title={t.title}
+                          aria-label={`Service ${t.name}`}
+                          onClick={() => {
+                            setF({ ...f, kind: t.conn.kind, cfg: { ...t.conn.config }, label: t.name, name: t.slug });
+                            setSetup(t.conn.setup);
+                            setStep(1);
+                          }}
+                        >
+                          <BrandIcon slug={t.slug} name={t.name} size={30} />
+                          <span>{t.key === t.slug ? t.name.replace(/ \(.*\)$/, "") : t.name}</span>
+                        </button>
+                      ))}
                   </div>
                 </div>
                 {Object.entries(KIND).map(([k, v]) => (

@@ -34,13 +34,14 @@ def op(oid, name, description, method, path, params=(), **extra):
     }
 
 
-def svc(slug, name, category, description, kind, config, operations, setup=""):
+def svc(slug, name, category, description, kind, config, operations, setup="", also=None):
+    """`also` : autres types de connexion acceptés par l'intégration, chacun {kind, label, config, setup}."""
     return {
         "slug": slug,
         "name": name,
         "category": category,
         "description": description,
-        "connection": {"kind": kind, "config": config, "setup": setup},
+        "connection": {"kind": kind, "config": config, "setup": setup, **({"also": also} if also else {})},
         "operations": operations,
     }
 
@@ -243,7 +244,7 @@ INTEGRATIONS = [
         "Tickets",
         "Lire, créer, modifier et faire avancer des objets iTop (tickets, CI, personnes…) par son API REST.",
         "basic",
-        {"base_url": "https://VOTRE-ITOP", "username": "rest.api"},
+        {"base_url": "https://VOTRE-ITOP", "username": "rest.api", "test_path": "/webservices/rest.php?version=1.3"},
         [
             op(
                 "get",
@@ -400,6 +401,23 @@ INTEGRATIONS = [
         "Dans iTop, créez un utilisateur avec le profil « REST Services User » (plus les droits de lecture/écriture voulus). "
         "Identifiant : son login ; secret : son mot de passe. L'adresse est celle d'iTop, sans /webservices. "
         "Vérifiez que « basic » figure dans allowed_login_types (réglage par défaut d'iTop). Vérifié contre un vrai iTop 3.3.0 (profil ITIL).",
+        also=[
+            {
+                "kind": "api_key",
+                "label": "iTop (jeton)",
+                "config": {
+                    "base_url": "https://VOTRE-ITOP",
+                    "in": "header",
+                    "name": "Auth-Token",
+                    "prefix": "",
+                    "test_path": ITOP_PATH + "?version=1.3",
+                },
+                "setup": "Authentification par jeton (module iTop « authent-token », iTop 3.0 et plus). Dans iTop : Mon compte → "
+                "Jetons d'accès personnels → créez un jeton de portée « REST/JSON » ; copiez-le tout de suite (il ne s'affiche qu'une fois) "
+                "et collez-le comme secret. Vérifiez que « token » figure dans allowed_login_types. Le compte garde ses droits : "
+                "il lui faut le profil « REST Services User » (sinon activez allow_rest_services_via_tokens). Vérifié contre iTop 3.3.0.",
+            }
+        ],
     ),
     svc(
         "github",

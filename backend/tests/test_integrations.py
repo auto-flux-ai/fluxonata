@@ -280,3 +280,21 @@ def test_itop_delete_only_simulates_by_default_and_create_carries_the_fields(ws,
     )
     sent = json.loads(parse_qs(LOG[-1]["body"])["json_data"][0])
     assert sent["operation"] == "core/create" and sent["fields"] == {"title": "Panne", "org_id": 3}
+
+
+def test_itop_accepts_a_token_connection_sent_in_the_auth_token_header(ws, world, server):
+    _connect(ws, server, "api_key", **{"in": "header"}, name="Auth-Token", prefix="", secret="tok-itop-abc123")
+    ANSWER["body"] = {"code": 0, "message": "Operations: 7", "operations": []}
+    run, sr = _step(ws, world, "itop", "call", {"operation": "list_operations"})
+    sent = LOG[-1]
+    assert run.status == "succeeded" and sent["headers"]["Auth-Token"] == "tok-itop-abc123"
+    assert "Authorization" not in sent["headers"] and "tok-itop-abc123" not in json.dumps(sr.output)
+
+
+def test_the_itop_token_variant_is_declared_in_the_catalogue_and_checked():
+    itop = next(i for i in integrations.INTEGRATIONS if i["slug"] == "itop")
+    (alt,) = itop["connection"]["also"]
+    assert alt["kind"] == "api_key" and alt["config"]["name"] == "Auth-Token" and alt["config"]["in"] == "header"
+    bad = {"kind": "nope", "label": "x", "config": {"base_url": "https://x"}, "setup": "y"}
+    broken = {**itop, "connection": {**itop["connection"], "also": [bad]}}
+    assert any("autre type" in p for p in integrations._integration_problems(broken, set()))

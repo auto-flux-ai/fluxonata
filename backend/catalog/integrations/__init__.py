@@ -114,6 +114,11 @@ def _integration_problems(i: dict, seen: set) -> list[str]:
         problems.append(f"{slug}: type de connexion invalide")
     if not str((conn.get("config") or {}).get("base_url", "")).startswith("https://"):
         problems.append(f"{slug}: base_url https manquante")
+    for alt in conn.get("also") or []:
+        if alt.get("kind") not in CONNECTION_KINDS or not alt.get("label") or not alt.get("setup"):
+            problems.append(f"{slug}: autre type de connexion invalide")
+        if not str((alt.get("config") or {}).get("base_url", "")).startswith("https://"):
+            problems.append(f"{slug}: base_url https manquante (autre type de connexion)")
     ids: set = set()
     for op in i.get("operations", []):
         problems += _operation_problems(slug, op, ids)

@@ -140,7 +140,8 @@ function IntegrationConfig({
 }) {
   const op = integ.operations.find((o) => o.id === node.operation) ?? integ.operations[0];
   if (!op) return null; // une intégration sans opération n'a rien à configurer
-  const usable = conns.filter((c) => c.kind === integ.connection.kind);
+  const kinds = [integ.connection.kind, ...(integ.connection.also ?? []).map((a) => a.kind)];
+  const usable = conns.filter((c) => kinds.includes(c.kind));
   const params = node.params ?? {};
   return (
     <>
