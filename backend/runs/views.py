@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalog.models import Action
+from tenancy import governance
 from tenancy.models import Environment
 from tenancy.permissions import RUN, VIEW, get_workspace
 from workflows import access
@@ -45,6 +46,7 @@ class ExecutionListCreateView(ListAPIView):
         env = Environment.objects.filter(workspace=ws, kind=ser.validated_data["environment"]).first()
         if env is None:
             raise serializers.ValidationError({"environment": "Environnement indisponible dans cet espace."})
+        governance.check_token_environment(request.user, env)
         version = action.latest_version()
         problems = validate_inputs_against(version.input_schema, ser.validated_data["inputs"])
         if problems:

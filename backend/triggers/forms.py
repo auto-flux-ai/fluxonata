@@ -19,13 +19,14 @@ from audit.models import record
 from formbuilder import service as formservice
 from runs import engine, http_node
 from runs.serializers import validate_inputs_against
-from tenancy.models import Environment, Membership
-from tenancy.permissions import PUBLISH, ROLE_PERMISSIONS, RUN, VIEW, get_workspace
+from tenancy.models import Environment
+from tenancy.permissions import PUBLISH, RUN, VIEW, get_workspace
 from workflows import access
 from workflows.models import Workflow
 
 from . import formengine, lookups, shaping
 from .models import FormLookup, FormSubmission, PublicForm
+from .owner import owner_may_run
 
 MAX_BODY = 64 * 1024
 
@@ -364,8 +365,7 @@ class PublicFormView(APIView):
             raise Throttled(detail="Ce formulaire reçoit trop de demandes pour le moment : réessayez plus tard.")
         version = form.workflow.latest_version()
         owner = form.created_by
-        member = Membership.objects.filter(user=owner, workspace=form.workspace).first() if owner else None
-        if version is None or member is None or RUN not in ROLE_PERMISSIONS[member.role]:
+        if version is None or not owner_may_run(owner, form.workspace, form.workflow):
             raise AuthenticationFailed("Ce formulaire n'est plus disponible.")
         if form.published_definition is not None:
             values, problems = formengine.validate_submission(form.published_definition, values)

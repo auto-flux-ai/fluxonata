@@ -245,11 +245,6 @@ def test_the_approver_signed_in_can_approve(ab):
     assert allowed.status_code == 200 and approval.status == "approved"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="CONSTAT AUDIT 2026-12-04 Z2-F2 (moyen) : start_run rejoue une Idempotency-Key par espace seulement, sans vérifier le workflow "
-    "ni les droits sur le run existant. Retirer ce marqueur une fois corrigé.",
-)
 def test_an_idempotency_key_never_replays_the_run_of_another_workflow(ab):
     secret_run = client_for(ab["designer"]).post(
         f"{A}/workflows/wf-a/runs/",

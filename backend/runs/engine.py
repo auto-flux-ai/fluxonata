@@ -30,6 +30,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import APIException, PermissionDenied
 
 from audit.models import record
 from catalog.models import ActionVersion
@@ -166,6 +167,12 @@ def _pinned_version(workspace, slug, version):
     return av
 
 
+class IdempotencyConflict(APIException):
+    status_code = 409
+    default_code = "idempotency_conflict"
+    default_detail = "Cette clé d'idempotence est déjà utilisée par une autre requête."
+
+
 @transaction.atomic
 def start_run(
     *,
@@ -191,12 +198,20 @@ def start_run(
     if idempotency_key:
         existing = WorkflowRun.objects.filter(workspace=workspace, idempotency_key=idempotency_key).first()
         if existing:
+            if (
+                existing.workflow_version.workflow_id != workflow_version.workflow_id
+                or existing.requested_by_id != user.pk
+            ):
+                raise IdempotencyConflict()  # jamais le run d'un autre workflow ni d'un autre appelant (audit Z2-F2)
             return existing, False
-    governance_decision = None
-    if parent_step is None:  # sub-runs inherit their parent's authorization
-        governance_decision = governance.authorize_run(
-            workspace=workspace, environment=environment, workflow_version=workflow_version, user=user, trigger=trigger
-        )
+    # Les sous-runs sont gouvernés comme les autres : la version fille doit être promue en production (audit Z2-F4).
+    governance_decision = governance.authorize_run(
+        workspace=workspace,
+        environment=environment,
+        workflow_version=workflow_version,
+        user=user,
+        trigger="subworkflow" if parent_step is not None else trigger,
+    )
     graph = graph_override or workflow_version.graph
     proposed.refuse_proposed_in_graph(workspace, graph)  # ADR 0025 : aucune proposition non relue n'est exécutée
     pins = {}
@@ -1115,17 +1130,22 @@ def _start_child(run, node, sr, ctx, inputs, index):
     inputs = with_defaults(version.input_schema, inputs)  # un champ facultatif à null est un champ omis
     if problems := validate_inputs_against(version.input_schema, inputs):
         raise _StepError("INPUT_INVALID", f"Entrées du sous-workflow invalides — {first_problem(problems)}")
-    start_run(
-        workspace=run.workspace,
-        environment=run.environment,
-        workflow_version=version,
-        user=run.requested_by,
-        inputs=inputs,
-        parent_step=sr,
-        child_index=index,
-        priority=run.priority,
-        depth=depth,
-    )
+    try:
+        start_run(
+            workspace=run.workspace,
+            environment=run.environment,
+            workflow_version=version,
+            user=run.requested_by,
+            inputs=inputs,
+            parent_step=sr,
+            child_index=index,
+            priority=run.priority,
+            depth=depth,
+        )
+    except PermissionDenied as exc:  # gouvernance : sous-workflow non promu en production
+        raise _StepError(
+            "GOVERNANCE_DENIED", str(exc.detail), "Faites promouvoir la version du sous-workflow."
+        ) from None
 
 
 def _poll_while(run, node, sr, steps, now, label) -> bool:
@@ -1787,7 +1807,7 @@ def _advance_compensation(run, nodes, steps):
 @transaction.atomic
 def decide_approval(approval_id, user, approve: bool, comment: str = ""):
     """Server-side re-check at the sensitive point: permission, state, and (optional) self-approval ban."""
-    from rest_framework.exceptions import PermissionDenied, ValidationError
+    from rest_framework.exceptions import ValidationError
 
     from tenancy import approval_groups
     from tenancy.models import Membership

@@ -9,11 +9,10 @@ from django.utils import timezone
 from audit.models import record
 from runs import engine
 from runs.models import WorkflowRun
-from tenancy.models import Membership
-from tenancy.permissions import ROLE_PERMISSIONS, RUN
 
 from . import cron
 from .models import Schedule
+from .owner import owner_may_run
 
 log = logging.getLogger("fluxonata.scheduler")
 ACTIVE = ("queued", "running", "compensating")  # un lancement en attente (workflow séquentiel) compte comme actif
@@ -86,10 +85,7 @@ def fire_due(now=None) -> int:
 
 
 def _owner_can_run(sch: Schedule) -> bool:
-    if sch.created_by is None or not sch.created_by.is_active:
-        return False
-    m = Membership.objects.filter(user=sch.created_by, workspace=sch.workspace).first()
-    return m is not None and RUN in ROLE_PERMISSIONS[m.role]
+    return owner_may_run(sch.created_by, sch.workspace, sch.workflow)
 
 
 def set_next(sch: Schedule, after=None) -> None:

@@ -41,12 +41,17 @@ def approved_promotion(workflow_version, environment) -> Promotion | None:
     ).first()
 
 
-def authorize_run(*, workspace, environment, workflow_version, user, trigger="manual") -> dict:
-    """Raise PermissionDenied when the run is not allowed; return the decision to store with the run."""
-    pv, rules = current_policy(workspace)
+def check_token_environment(user, environment):
+    """Un jeton limité à certains environnements ne sert à rien d'autre, quel que soit le point d'entrée (audit Z2-F5)."""
     token = getattr(user, "_token", None)
     if token is not None and token.environments and environment.kind not in token.environments:
         raise PermissionDenied("Ce jeton n'est pas autorisé pour cet environnement.")
+
+
+def authorize_run(*, workspace, environment, workflow_version, user, trigger="manual") -> dict:
+    """Raise PermissionDenied when the run is not allowed; return the decision to store with the run."""
+    pv, rules = current_policy(workspace)
+    check_token_environment(user, environment)
     promotion = None
     if environment.kind == Environment.Kind.PROD and rules["prod_requires_promotion"]:
         promotion = approved_promotion(workflow_version, environment)

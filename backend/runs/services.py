@@ -82,11 +82,20 @@ def enqueue(
 
 
 @transaction.atomic
+def _require_same_caller(existing, action_version, user):
+    """Une clé d'idempotence ne rejoue jamais l'exécution d'une autre action ni d'un autre appelant (audit Z2-F2)."""
+    if existing.action_version.action_id != action_version.action_id or existing.requested_by_id != user.pk:
+        from .engine import IdempotencyConflict
+
+        raise IdempotencyConflict()
+
+
 def create_execution(*, workspace, environment, action_version, user, inputs, idempotency_key=None, connections=None):
     """Returns (execution, created). Same idempotency key in the workspace returns the existing run."""
     if idempotency_key:
         existing = Execution.objects.filter(workspace=workspace, idempotency_key=idempotency_key).first()
         if existing:
+            _require_same_caller(existing, action_version, user)
             return existing, False
     try:
         with transaction.atomic():
@@ -100,7 +109,9 @@ def create_execution(*, workspace, environment, action_version, user, inputs, id
                 connections=connections,
             )
     except IntegrityError:
-        return Execution.objects.get(workspace=workspace, idempotency_key=idempotency_key), False
+        existing = Execution.objects.get(workspace=workspace, idempotency_key=idempotency_key)
+        _require_same_caller(existing, action_version, user)
+        return existing, False
     record(
         "execution.create",
         actor=user,

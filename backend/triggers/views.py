@@ -20,8 +20,7 @@ from rest_framework.views import APIView
 from audit.models import record
 from runs import engine
 from runs.serializers import validate_inputs_against
-from tenancy.models import Membership
-from tenancy.permissions import PUBLISH, ROLE_PERMISSIONS, RUN, VIEW, get_workspace
+from tenancy.permissions import PUBLISH, VIEW, get_workspace
 from vault.external import ExternalVaultError
 from vault.models import Secret
 from workflows import access
@@ -29,6 +28,7 @@ from workflows.models import Workflow
 
 from . import cron
 from .models import Schedule, Webhook, WebhookDelivery
+from .owner import owner_may_run
 
 TIMESTAMP_WINDOW = 300  # seconds
 MAX_BODY = 256 * 1024
@@ -437,8 +437,7 @@ class WebhookReceiveView(APIView):
 
 def _check_owner(hook):
     owner = hook.created_by
-    m = Membership.objects.filter(user=owner, workspace=hook.workspace).first() if owner else None
-    if m is None or RUN not in ROLE_PERMISSIONS[m.role]:
+    if not owner_may_run(owner, hook.workspace, hook.workflow):
         raise AuthenticationFailed("Le propriétaire du webhook n'a plus le droit de lancer ce workflow.")
     return owner
 

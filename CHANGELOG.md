@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Securite : sous-workflows gouvernes, jeton limite d'environnement, cle d'idempotence bornee, proprietaire actif des declencheurs**
+
+- Securite : sous-runs gouvernes, jeton limite d'environnement sur l'execution directe, cle d'idempotence bornee, proprietaire actif des declencheurs
+
+## Modifications
+
 **Securite : portees des jetons sur les approbations, configuration de production durcie, limite de connexion par compte**
 
 - Securite : portees des jetons sur les approbations, revue Ansible non levable par jeton, config prod durcie, limite de connexion par compte

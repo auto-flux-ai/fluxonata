@@ -13,12 +13,11 @@ from django.utils import timezone
 
 from runs import engine, http_node
 from runs.serializers import validate_inputs_against
-from tenancy.models import Membership
-from tenancy.permissions import ROLE_PERMISSIONS, RUN
 from workflows.expressions import resolve
 
 from . import feeds, itemfilter
 from .models import PollTrigger
+from .owner import owner_may_run
 
 log = logging.getLogger("fluxonata.poll")
 MAX_SEEN = 5000
@@ -147,8 +146,7 @@ def _fetch(t: PollTrigger):
 def _start(t, inputs: dict, key: str, prefix: str = "poll", trigger: str = "poll"):
     version = t.workflow.latest_version()
     owner = t.created_by
-    member = Membership.objects.filter(user=owner, workspace=t.workspace).first() if owner else None
-    if version is None or member is None or RUN not in ROLE_PERMISSIONS[member.role]:
+    if version is None or not owner_may_run(owner, t.workspace, t.workflow):
         raise PermissionError("Le créateur du déclencheur n'a plus le droit de lancer ce workflow.")
     problems = validate_inputs_against(version.input_schema, inputs)
     if problems:
