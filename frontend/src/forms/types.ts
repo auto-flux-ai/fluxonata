@@ -94,7 +94,7 @@ export const PART_TYPES: FieldType[] = ["text", "textarea", "number", "email", "
 export const PRODUCES: Record<DataFieldType, string> = { text: "string", textarea: "string", email: "string", date: "string", select: "string", radio: "string", combobox: "string", number: "number", checkbox: "boolean", checkbox_list: "array", datagrid: "array", custom: "object" };
 
 /** Connection kinds that can feed a dynamic list (those of the HTTP step). */
-export const HTTP_KINDS = ["http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4"];
+export const HTTP_KINDS = ["http_none", "http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4"];
 
 export const emptyDefinition = (): FormDefinition => ({ version: 1, sections: [{ id: "s1", title: "Informations", fields: [] }] });
 /** Reference to a library form, as a workflow stores it: no version = « the latest published one » at publication, which pins it. */

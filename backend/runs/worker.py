@@ -119,6 +119,7 @@ ROLE_THREADS = {  # rôle -> (nom du fil, module qui expose `run_loop(worker_id)
         ("alerts", "runs.alerts"),
         ("callbacks", "runs.callbacks"),
         ("git-sync", "workflows.gitsync"),
+        ("dashboards", "dashboards.refresh"),
     ),
 }
 

@@ -42,6 +42,8 @@ WRITE_TOOLS_ALL = {
     "validate_control",
     "validate_form",
     "add_control_to_form",
+    "create_dashboard",
+    "update_dashboard",
 }
 RUN_URL = "/api/v1/workspaces/team-a/mcp/"
 READ_TOOLS = {
@@ -76,6 +78,9 @@ READ_TOOLS = {
     "draft_role_contract",
     "list_inventories",
     "get_inventory",
+    "list_dashboards",
+    "get_dashboard",
+    "validate_dashboard",
 }
 
 
@@ -289,6 +294,9 @@ def test_no_tool_output_ever_contains_a_secret(ws, world):
         ("get_autonomy", {}),
         ("list_run_requests", {}),
         ("get_run_request", {"request_id": "00000000-0000-0000-0000-000000000000"}),
+        ("list_dashboards", {}),
+        ("get_dashboard", {"slug": "absent"}),
+        ("validate_dashboard", {"definition": {"name": "x", "widgets": []}}),
     ]
     assert {n for n, _ in calls} == READ_TOOLS  # aucun outil oublié
     for name, args in calls:

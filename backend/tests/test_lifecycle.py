@@ -82,8 +82,10 @@ def test_background_loops_receive_the_stop_event_and_are_joined(db, quiet, monke
     monkeypatch.setattr(w, "process_one", lambda worker_id: w.STOP.set() or False)
     w.run_forever(roles="exec,aux,ai")
     started = [x for x in seen if x[0] != "join"]
-    assert len(started) == 9 and all(is_stop for _, is_stop in started)  # chaque fil de fond reçoit l'événement d'arrêt
-    assert len([x for x in seen if x[0] == "join"]) == 9
+    assert len(started) == 10 and all(
+        is_stop for _, is_stop in started
+    )  # chaque fil de fond reçoit l'événement d'arrêt
+    assert len([x for x in seen if x[0] == "join"]) == 10
 
 
 # --- orchestrateur ---------------------------------------------------------------------------------------------------------

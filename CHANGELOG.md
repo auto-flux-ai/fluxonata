@@ -4,6 +4,25 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Tableaux de bord : services publics, chemins imbriqués et mosaïque d'état**
+
+- Editeur de graphique : panneau de proprietes court et fenetre a onglets avec apercu en direct
+- Tableaux de bord et widgets partages par espace (lot 1, ADR 0045)
+- Tableaux de bord : placement libre des widgets (grille de 12 colonnes, glisser-deposer, clavier, compactage)
+- Tableaux de bord, lot 2 : jauge, liste, texte, horloge, evolution des indicateurs, galerie de modeles et editeur de widget a apercu reel
+- Widgets : l'editeur ne propose que les environnements existants dans l'espace
+- Tableaux de bord : page liste habillee, deplacee dans Concevoir, suppression avec confirmation
+- Indicateur « Executions par workflow » : tous les workflows, pas seulement ceux en echec
+- Widgets : message explicite quand un indicateur interne n'a aucune execution sur la periode
+- Tableaux de bord : ouverture au role catalogue (case « visible des utilisateurs du catalogue »)
+- Tableaux de bord : reglages du tableau habilles (carte, visibilite groupee, barre d'actions)
+- Tableaux de bord : onglets Design / Informations a l'edition, liste en cartes avec miniature de la mise en page
+- Tableaux de bord : le glisser suit la fenetre et s'arrete au relachement (le widget continuait de suivre la souris)
+- Editeur de widget : l'origine d'un indicateur interne est indiquee dans l'onglet Source
+- Tableaux de bord : connexion sans authentification, chemins imbriques (cve.id) et mosaique d'etat
+
+## Modifications
+
 **Graphiques de formulaire : lignes lues depuis une API externe**
 
 - Graphiques : lignes lues depuis une API externe (connexion de l'espace, lecture par le worker, gardes-fous des listes dynamiques)

@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { AppContext, type Ctx } from "../../context";
 import { DefinitionForm } from "../DefinitionForm";
 import { visibleState } from "../logic";
 import type { FormDefinition } from "../types";
@@ -119,7 +121,7 @@ describe("ChartProperties", () => {
   it("changes the kind and drops the options that belong to another kind", async () => {
     const u = userEvent.setup();
     let field = { key: "g", type: "chart" as const, label: "G", chart: { kind: "bar" as ChartKind, stacked: true, y: ["a", "b"] } };
-    const { rerender } = render(
+    render(
       <ChartProperties
         field={field}
         onChange={(f) => {
@@ -130,25 +132,61 @@ describe("ChartProperties", () => {
     await u.selectOptions(screen.getByLabelText("Type de graphique"), "pie");
     expect(field.chart).toMatchObject({ kind: "pie", y: ["a"] });
     expect(field.chart).not.toHaveProperty("stacked", true);
-    rerender(<ChartProperties field={field} onChange={() => undefined} />);
-    expect(screen.getByLabelText("En anneau")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Barres empilées")).toBeNull();
   });
-  it("keeps what is typed when the rows are not valid yet", () => {
-    let calls = 0;
+  it("stays short: a summary and one button open the window of settings, with a live preview", async () => {
+    const u = userEvent.setup();
     render(
       <ChartProperties
-        field={{ key: "g", type: "chart", label: "G", chart: { kind: "bar" } }}
-        onChange={() => {
+        field={{ key: "g", type: "chart", label: "G", chart: { kind: "bar", x: "mois", y: ["v"], rows: [{ mois: "Jan", v: 3 }] } }}
+        onChange={() => undefined}
+      />,
+    );
+    expect(screen.getByLabelText("Résumé du graphique")).toHaveTextContent("1 ligne écrite");
+    expect(screen.queryByLabelText(/Lignes de données/)).toBeNull();
+    await u.click(screen.getByRole("button", { name: "Configurer le graphique" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("tab", { name: /Affichage/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("region", { name: "Aperçu" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("img")).toBeInTheDocument();
+  });
+  it("changes nothing until « Appliquer », and keeps what is typed when the rows are not valid yet", async () => {
+    const u = userEvent.setup();
+    let calls = 0;
+    let field = { key: "g", type: "chart" as const, label: "G", chart: { kind: "bar" as ChartKind } } as import("../types").FormField;
+    render(
+      <ChartProperties
+        field={field}
+        onChange={(f) => {
           calls++;
+          field = f;
         }}
       />,
     );
-    const box = screen.getByLabelText(/Lignes de données/);
-    fireEvent.change(box, { target: { value: "" } });
-    fireEvent.change(box, { target: { value: "[{" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("JSON");
-    expect(calls).toBe(1); // seule la liste vide (valable) a été enregistrée, pas le JSON cassé
+    await u.click(screen.getByRole("button", { name: "Configurer le graphique" }));
+    await u.click(screen.getByRole("tab", { name: /Données/ }));
+    fireEvent.change(screen.getByLabelText(/Lignes de données/), { target: { value: "[{" } });
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent(/JSON/);
+    expect(screen.getByRole("button", { name: "Appliquer" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Lignes de données/), { target: { value: '[{"a":1}]' } });
+    expect(calls).toBe(0);
+    await u.click(screen.getByRole("button", { name: "Appliquer" }));
+    expect(calls).toBe(1);
+    expect(field.chart?.rows).toEqual([{ a: 1 }]);
+  });
+  it("offers the options of the kind in the window (ring for a pie, stacked bars for a bar)", async () => {
+    const u = userEvent.setup();
+    const open = async (kind: ChartKind) => {
+      const { unmount } = render(<ChartProperties field={{ key: "g", type: "chart", label: "G", chart: { kind } }} onChange={() => undefined} />);
+      await u.click(screen.getByRole("button", { name: "Configurer le graphique" }));
+      return unmount;
+    };
+    let unmount = await open("pie");
+    expect(screen.getByLabelText("En anneau")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Barres empilées")).toBeNull();
+    unmount();
+    unmount = await open("bar");
+    expect(screen.getByLabelText("Barres empilées")).toBeInTheDocument();
+    unmount();
   });
 });
 
@@ -197,20 +235,37 @@ describe("a chart whose rows come from a web service", () => {
   });
 });
 
+const ws = { slug: "team-a", name: "Équipe A", role: "designer", permissions: ["view", "edit"], environments: [] };
+const ctx = {
+  me: { username: "dana", is_platform_admin: false, workspaces: [ws] },
+  workspace: ws,
+  environment: "test",
+  setWorkspace: () => undefined,
+  setEnvironment: () => undefined,
+  can: () => true,
+} as Ctx;
+
 describe("ChartProperties : service", () => {
-  it("switches the reading of a service on and off", async () => {
+  it("switches the reading of a service on and off in the window, and applies it", async () => {
     const u = userEvent.setup();
     let field = { key: "g", type: "chart" as const, label: "G", chart: { kind: "bar" as const } } as import("../types").FormField;
     render(
-      <ChartProperties
-        field={field}
-        connections={["svc"]}
-        onChange={(f) => {
-          field = f;
-        }}
-      />,
+      <QueryClientProvider client={new QueryClient()}>
+        <AppContext.Provider value={ctx}>
+          <ChartProperties
+            field={field}
+            connections={["svc"]}
+            onChange={(f) => {
+              field = f;
+            }}
+          />
+        </AppContext.Provider>
+      </QueryClientProvider>,
     );
+    await u.click(screen.getByRole("button", { name: "Configurer le graphique" }));
+    await u.click(screen.getByRole("tab", { name: /Service web/ }));
     await u.click(screen.getByLabelText("Lignes lues depuis un service web"));
+    await u.click(screen.getByRole("button", { name: "Appliquer" }));
     expect(field.prefill).toEqual({ connection: "svc", path: "/" });
   });
 });

@@ -17,6 +17,7 @@ HISTORICAL_THREADS = {
     "callbacks",
     "ai-evals",
     "git-sync",
+    "dashboards",  # tableaux de bord (ADR 0045) : rôle « aux »
 }
 
 
@@ -87,7 +88,7 @@ def test_an_unknown_role_is_an_error_that_says_what_to_write(bad):
 # --- ce que le process démarre -------------------------------------------------------------------------------------------
 def test_default_is_exactly_the_historical_behaviour(probe):
     run()
-    assert set(probe["threads"]) == HISTORICAL_THREADS and len(probe["threads"]) == 9
+    assert set(probe["threads"]) == HISTORICAL_THREADS and len(probe["threads"]) == 10
     assert probe["process_one"] == 1 and probe["reconcile"] == 1
     inst = ServiceInstance.objects.get()
     assert inst.kind == "worker" and inst.info["roles"] == ["exec", "aux", "ai"]
@@ -101,7 +102,19 @@ def test_exec_only_starts_no_background_thread(probe):
 @pytest.mark.parametrize(
     "roles, threads",
     [
-        ("aux", {"http-steps", "poll-triggers", "stream-triggers", "form-lookups", "alerts", "callbacks", "git-sync"}),
+        (
+            "aux",
+            {
+                "http-steps",
+                "poll-triggers",
+                "stream-triggers",
+                "form-lookups",
+                "alerts",
+                "callbacks",
+                "git-sync",
+                "dashboards",
+            },
+        ),
         ("ai", {"ai-jobs", "ai-evals"}),
         ("aux,ai", HISTORICAL_THREADS),
     ],

@@ -6,6 +6,7 @@ import { api, apiAll, type Approval, type Page, type WorkflowRun, type WorkflowS
 import { useFavorites } from "../components/FavoriteStar";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApp } from "../context";
+import { HomeDashboard } from "../dashboards/HomeDashboard";
 import { formatDate } from "../i18n";
 
 export function HomePage() {
@@ -46,6 +47,7 @@ export function HomePage() {
           <ul className="plain">{favs.data.results.map((f) => <li key={`${f.kind}${f.slug}`}><span aria-hidden="true">★</span> <Link to={f.kind === "workflow" ? `/workflows/${f.slug}` : `/library/actions/${f.slug}`}>{f.name}</Link> <span className="hint">{f.kind === "workflow" ? "workflow" : "action"}</span></li>)}</ul>
         </section>
       )}
+      <HomeDashboard />
       <section aria-labelledby="recent" className="adm-card" style={{ marginTop: 16 }}>
         <header className="adm-card-h"><h2 id="recent">Exécutions récentes</h2><Link className="button" to="/executions">Toutes mes exécutions</Link></header>
         {runs.data?.results.length === 0 && <p>Aucune exécution pour l'instant.</p>}

@@ -89,7 +89,7 @@ NODE_TYPES = {
     "file",
     "model",
 }
-HTTP_CONNECTION_KINDS = ("http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4")
+HTTP_CONNECTION_KINDS = ("http_none", "http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 STATIC_OUTPUTS = {
     "schedule": schedule_spec.STATIC_OUTPUTS,

@@ -57,7 +57,95 @@ class Command(BaseCommand):
         install_demo_actions(ws, users["alice"])
         self._seed_workflow(ws, users["alice"])
         self._seed_skill(ws, users["alice"])
+        self._seed_dashboard(ws, users["alice"])
         self.stdout.write("Données de démonstration prêtes (espace 'demo', utilisateurs alice/bob/claire/admin).")
+
+    def _seed_dashboard(self, ws, owner):
+        """Un tableau de bord d'accueil qui ne dépend d'aucun service externe : les indicateurs internes de l'espace (idempotent)."""
+        from django.apps import apps
+
+        Dashboard, Widget, WidgetSnapshot = (
+            apps.get_model("dashboards", n) for n in ("Dashboard", "Widget", "WidgetSnapshot")
+        )  # par nom : aucun import de l'application
+
+        if Dashboard.objects.filter(workspace=ws).exists():
+            return
+        d = Dashboard.objects.create(
+            workspace=ws,
+            slug="exploitation",
+            name="Exploitation",
+            description="Santé des automatisations de l'espace (indicateurs internes).",
+            is_home=True,
+            created_by=owner,
+            updated_by=owner,
+        )
+        rows = [
+            (
+                "echecs",
+                "kpi",
+                "Exécutions en échec (7 jours)",
+                {"type": "metric", "name": "runs_failed", "days": 7},
+                {
+                    "thresholds": [
+                        {"when": "gte", "value": 5, "tone": "bad"},
+                        {"when": "gte", "value": 1, "tone": "warn"},
+                    ]
+                },
+                3,
+                1,
+            ),
+            (
+                "reussite",
+                "kpi",
+                "Taux de réussite",
+                {"type": "metric", "name": "success_rate", "days": 7},
+                {
+                    "unit": "%",
+                    "decimals": 1,
+                    "thresholds": [
+                        {"when": "lt", "value": 90, "tone": "bad"},
+                        {"when": "lt", "value": 98, "tone": "warn"},
+                        {"when": "gte", "value": 98, "tone": "ok"},
+                    ],
+                },
+                3,
+                1,
+            ),
+            ("en-cours", "kpi", "Exécutions en cours", {"type": "metric", "name": "runs_running"}, {}, 3, 1),
+            ("total", "kpi", "Exécutions (7 jours)", {"type": "metric", "name": "runs_total", "days": 7}, {}, 3, 1),
+            (
+                "par-jour",
+                "chart",
+                "Exécutions par jour",
+                {"type": "metric", "name": "runs_per_day", "days": 14},
+                {"kind": "bar", "x": "day", "y": ["succeeded", "failed"], "stacked": True},
+                8,
+                2,
+            ),
+            (
+                "par-workflow",
+                "table",
+                "Workflows les plus en échec",
+                {"type": "metric", "name": "runs_by_workflow", "days": 14},
+                {"columns": ["workflow", "runs", "failed"]},
+                4,
+                2,
+            ),
+        ]
+        for position, (key, kind, title, source, display, span, height) in enumerate(rows):
+            w = Widget.objects.create(
+                dashboard=d,
+                key=key,
+                kind=kind,
+                title=title,
+                source=source,
+                display=display,
+                refresh_seconds=300,
+                environment="prod",
+                layout={"span": span, "height": height},
+                position=position,
+            )
+            WidgetSnapshot.objects.create(widget=w)
 
     def _reset_accounts(self, users, password):
         """Undo manual experiments on the demo accounts (roles, memberships, deactivation, password)."""

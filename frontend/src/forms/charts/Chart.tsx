@@ -314,10 +314,12 @@ interface Props {
   data?: unknown;
   title?: string;
   description?: string;
+  /** the title is already shown around the chart (a dashboard widget): it still names the figure for screen readers */
+  quiet?: boolean;
 }
 
 /** A chart block of a form: drawn as plain SVG from bounded numbers, with a legend and the same figures as a table. No script, no markup from the data. */
-export function Chart({ config, data, title, description }: Props) {
+export function Chart({ config, data, title, description, quiet }: Props) {
   const id = useId();
   const built = buildModel(config, data);
   if (!built.ok)
@@ -333,7 +335,7 @@ export function Chart({ config, data, title, description }: Props) {
   return (
     <figure className="ch" aria-labelledby={title ? `${id}-t` : undefined}>
       {title && (
-        <figcaption id={`${id}-t`} className="ch-title">
+        <figcaption id={`${id}-t`} className={quiet ? "sr-only" : "ch-title"}>
           {title}
         </figcaption>
       )}

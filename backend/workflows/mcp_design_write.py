@@ -10,6 +10,7 @@ corrige. Tout ce qui est écrit porte l'étiquette « assistant-externe » ; cha
 `mcp.design.write` avec ce qui a été touché) et borné par un quota horaire par personne.
 Pas d'« essai à blanc » ici : il exécute les scripts dans un bac à sable, donc il appartient à un job, jamais au process web."""
 
+import importlib
 import json
 from datetime import timedelta
 
@@ -799,4 +800,7 @@ from . import mcp_design_runs as _runs  # noqa: E402
 from . import mcp_design_unrestricted as _unrestricted  # noqa: E402
 
 WRITE_TOOLS.update(_runs.write_tools())
+WRITE_TOOLS.update(
+    importlib.import_module("dashboards.mcp").write_tools()
+)  # module facultatif chargé par son nom (voir dashboards/mcp.py)
 WRITE_NAMES = set(WRITE_TOOLS) - {"validate_workflow", "get_dry_run", "validate_control", "validate_form"}

@@ -3,6 +3,7 @@
 
     GET /marques?q=<texte>   les marques (groupe « US Brands », options désactivées), filtrées par `q`
     GET /selection           une présélection : {"selection": ["saab", "ford"]}
+    GET /serveurs            un parc fictif de serveurs : {"data": {"rows": [{nom, etat (OK|WARN|BAD), detail}]}} (mosaïque d'état)
     GET /politique           une politique d'accès fictive : les groupes sont les CLÉS d'un objet (un groupe est vide),
                              la forme que prennent certaines API réelles (voir docs/DECISIONS/0026)
 
@@ -26,6 +27,30 @@ BRANDS = [
 ]
 
 
+SERVERS = [
+    {"nom": f"{role}-{n:02d}", "etat": etat, "detail": detail}
+    for role, n, etat, detail in [
+        ("web", 1, "OK", "charge 12 %"),
+        ("web", 2, "OK", "charge 18 %"),
+        ("web", 3, "WARN", "charge 87 %"),
+        ("web", 4, "OK", "charge 9 %"),
+        ("db", 1, "OK", "réplication à jour"),
+        ("db", 2, "WARN", "retard de réplication 42 s"),
+        ("db", 3, "OK", "réplication à jour"),
+        ("cache", 1, "OK", "mémoire 41 %"),
+        ("cache", 2, "BAD", "injoignable depuis 6 min"),
+        ("queue", 1, "OK", "0 message en attente"),
+        ("queue", 2, "OK", "3 messages en attente"),
+        ("batch", 1, "WARN", "disque à 91 %"),
+        ("batch", 2, "OK", "disque à 34 %"),
+        ("proxy", 1, "OK", "latence 12 ms"),
+        ("proxy", 2, "BAD", "certificat expiré"),
+        ("backup", 1, "OK", "dernière sauvegarde il y a 2 h"),
+        ("monitor", 1, "OK", "agent à jour"),
+        ("monitor", 2, "OK", "agent à jour"),
+    ]
+]
+
 POLICY = {
     "groups": {
         "group:exploitation": ["alice@exemple.fr", "bob@exemple.fr", "claire@exemple.fr"],
@@ -44,6 +69,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/marques":
             q = (parse_qs(url.query).get("q") or [""])[0].strip().lower()
             body = {"data": {"rows": [b for b in BRANDS if q in b["name"].lower() or q in b.get("region", "").lower()]}}
+        elif url.path == "/serveurs":
+            body = {"data": {"rows": SERVERS}}
         elif url.path == "/selection":
             body = {"selection": ["saab", "ford"]}
         elif url.path == "/politique":

@@ -75,6 +75,8 @@ def dashboard(workspace, days: int = 7, environment: str = "", user=None) -> dic
                 failing_steps[(slug, error["failed_step"])] += 1
     failing = sorted(((s, w) for s, w in by_wf.items() if w.failed), key=lambda sw: (-sw[1].failed, sw[0]))[:8]
     top_failing = [{"workflow": s, "name": w.name, "runs": w.runs, "failed": w.failed} for s, w in failing]
+    busiest = sorted(by_wf.items(), key=lambda sw: (-sw[1].runs, sw[0]))[:8]
+    by_workflow = [{"workflow": s, "name": w.name, "runs": w.runs, "failed": w.failed} for s, w in busiest]
     slow = sorted(by_wf.items(), key=lambda sw: (-(_pct(sw[1].d, 0.95) or 0), sw[0]))[:8]
     slowest = [{"workflow": s, "name": w.name, "runs": w.runs, "p95_s": _pct(w.d, 0.95)} for s, w in slow]
     ai = {"tokens": 0, "calls": 0}
@@ -103,6 +105,7 @@ def dashboard(workspace, days: int = 7, environment: str = "", user=None) -> dic
         "per_day": [{"day": d, **v} for d, v in sorted(per_day.items())],
         "durations": {"p50_s": _pct(durations, 0.5), "p95_s": _pct(durations, 0.95)},
         "top_failing": top_failing,
+        "by_workflow": by_workflow,
         "slowest": slowest,
         "failing_steps": [{"workflow": w, "step": s, "count": c} for (w, s), c in failing_steps.most_common(8)],
         "queue": {

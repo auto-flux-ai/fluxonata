@@ -403,6 +403,11 @@ def _check_chart(chart, path: str) -> dict[str, str]:
     return out
 
 
+def check_chart(chart, path: str) -> dict[str, str]:
+    """The configuration of a chart (kind, columns, options): for the forms and for the dashboards, which draw the same charts."""
+    return _check_chart(chart, path)
+
+
 def clean_chart_rows(value) -> list[dict]:
     """What a workflow computed for a chart, made safe before it is stored and sent to the browser: at most MAX_CHART_ROWS rows, each a flat
     object of simple values (the rest is dropped, long text cut). Anything that is not a list of objects gives no rows."""

@@ -50,6 +50,8 @@ const InventoryPage = lazyPage(() => import("./pages/inventories/InventoryPage")
 const ControlPage = lazyPage(() => import("./pages/controls/ControlPage"), "ControlPage");
 const WorkflowRunPage = lazyPage(() => import("./pages/WorkflowRunPage"), "WorkflowRunPage");
 const WorkflowsPage = lazyPage(() => import("./pages/WorkflowsPage"), "WorkflowsPage");
+const DashboardsPage = lazyPage(() => import("./pages/DashboardsPage"), "DashboardsPage");
+const DashboardPage = lazyPage(() => import("./pages/DashboardsPage"), "DashboardPage");
 const WorkflowPage = lazyPage(() => import("./workflow/WorkflowPage"), "WorkflowPage");
 
 function stored(key: string): string | null {
@@ -152,10 +154,10 @@ export function App() {
 
   // The « Catalogue » role has nothing but the catalog and its own runs: the menu, the routes and the home page say so (the server enforces it)
   const catalogOnly = workspace.permissions.includes("catalog") && !workspace.permissions.includes("view");
-  const items: [string, string][] = catalogOnly ? [["/catalog", "Catalogue"], ["/executions", "Mes exécutions"]] : [["/home", "Accueil"], ["/catalog", "Catalogue"], ["/workflows", "Workflows"], ["/library", "Bibliothèques"], ["/connections", "Connexions"], ["/triggers", "Déclencheurs"], ["/executions", "Mes exécutions"], ["/ops", "Exploitation"], ["/approvals", "Approbations"]];
+  const items: [string, string][] = catalogOnly ? [["/catalog", "Catalogue"], ["/dashboards", "Tableaux de bord"], ["/executions", "Mes exécutions"]] : [["/home", "Accueil"], ["/dashboards", "Tableaux de bord"], ["/catalog", "Catalogue"], ["/workflows", "Workflows"], ["/library", "Bibliothèques"], ["/connections", "Connexions"], ["/triggers", "Déclencheurs"], ["/executions", "Mes exécutions"], ["/ops", "Exploitation"], ["/approvals", "Approbations"]];
   if (workspace.permissions.includes("administer")) items.push(["/admin", "Administration"]);
   // The menu by intention: use · design · connect · supervise (the entries a person may not reach are simply absent)
-  const INTENTS: [string, string[]][] = catalogOnly ? [["", items.map(([to]) => to)]] : [["Utiliser", ["/home", "/catalog", "/executions", "/approvals"]], ["Concevoir", ["/workflows", "/library", "/triggers"]], ["Intégrer", ["/connections"]], ["Superviser", ["/ops", "/admin"]]];
+  const INTENTS: [string, string[]][] = catalogOnly ? [["", items.map(([to]) => to)]] : [["Utiliser", ["/home", "/catalog", "/executions", "/approvals"]], ["Concevoir", ["/workflows", "/dashboards", "/library", "/triggers"]], ["Intégrer", ["/connections"]], ["Superviser", ["/ops", "/admin"]]];
   const extEntries = extensions.flatMap((e) => e.menu.map((m): [string, string, string] => [extensionPath(e.id, m.path), m.label, m.group]));
   const groups = INTENTS.map(([title, tos]) => ({
     title,
@@ -246,6 +248,8 @@ export function App() {
             <Routes>
               <Route path="/catalog" element={<CatalogPage />} />
               <Route path="/catalog/:slug" element={<CatalogDetailPage />} />
+              <Route path="/dashboards" element={<DashboardsPage />} />
+              <Route path="/dashboards/:slug" element={<DashboardPage />} />
               <Route path="/executions" element={<CatalogRunsPage />} />
               <Route path="/executions/:id" element={<CatalogRunDetailPage />} />
               <Route path="/account" element={<AccountPage username={me.username} email={me.email} sso={me.sso_only} />} />
@@ -256,6 +260,8 @@ export function App() {
             <Route path="/" element={<Navigate to="/home" replace />} />
             <Route path="/home" element={<HomePage />} />
             <Route path="/x/:ext/*" element={<ExtensionPage extensions={extensions} me={me} />} />
+            <Route path="/dashboards" element={<DashboardsPage />} />
+            <Route path="/dashboards/:slug" element={<DashboardPage />} />
             <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/catalog/:slug" element={<CatalogDetailPage />} />
             <Route path="/library/actions/:slug/run" element={<ActionDetailPage />} />

@@ -129,6 +129,8 @@ def test_dashboard_figures(ws, world):
     drain(launch(ws, bad, user))
     d = client_for(user).get(f"{BASE}/ops/dashboard/", {"days": 7}).data
     assert d["totals"]["runs"] == 3 and d["totals"]["failed"] == 1 and d["totals"]["failure_rate"] == 33.3
+    # every workflow, the busiest first (a workflow without failure is listed too)
+    assert [(w["workflow"], w["runs"], w["failed"]) for w in d["by_workflow"]] == [("bon", 2, 0), ("casse", 1, 1)]
     assert d["top_failing"][0]["workflow"] == "casse" and d["failing_steps"][0] == {
         "workflow": "casse",
         "step": "s",

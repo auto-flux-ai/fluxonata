@@ -71,6 +71,7 @@ class Connection(models.Model):
     """A configured link to an external system: public settings + a reference to a secret."""
 
     class Kind(models.TextChoices):
+        HTTP_NONE = "http_none", "Service HTTP (sans authentification)"
         HTTP_BEARER = "http_bearer", "Service HTTP (jeton)"
         API_KEY = "api_key", "Service HTTP (clé d'API)"
         BASIC = "basic", "Service HTTP (identifiant + mot de passe)"

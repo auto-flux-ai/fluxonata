@@ -261,18 +261,16 @@ def _keep_reply(connection_id, url: str, body) -> None:
         cache.set(_reply_key(connection_id, url), body, int(CACHE_FOR.total_seconds()))
 
 
-def run_lookup(lookup: FormLookup) -> None:
-    definition, workspace_id, environment_id = _context(lookup)
-    source = source_in(definition, lookup.field_key, lookup.kind)
-    if source is None:
-        raise ValueError("gone")
-    name = shaping.connection_for(source, lookup.params)
+def fetch_body(workspace_id, environment_id, source: dict, params: dict):
+    """The JSON reply of a web service read through a connection of the workspace (credentials stay on the server, `core.netsec` guards the
+    call, reply bounded, short cache). Raises ValueError (never relays what the service said). Shared by the dynamic lists and the dashboards."""
+    name = shaping.connection_for(source, params)
     conn = http_node.find_connection(workspace_id, environment_id, name) if name else None
     if (
         conn is None
     ):  # also when the visitor's value is not one of the connections the designer allowed: nothing is called
         raise ValueError("connection")
-    url = build_url(conn, source, lookup.params)
+    url = build_url(conn, source, params)
     url_sent = url
     creds = auth.credentials(conn)
     body = _cached_reply(conn.pk, url)
@@ -287,6 +285,15 @@ def run_lookup(lookup: FormLookup) -> None:
             raise ValueError("upstream")
         body = result["body"]
         _keep_reply(conn.pk, url, body)
+    return body
+
+
+def run_lookup(lookup: FormLookup) -> None:
+    definition, workspace_id, environment_id = _context(lookup)
+    source = source_in(definition, lookup.field_key, lookup.kind)
+    if source is None:
+        raise ValueError("gone")
+    body = fetch_body(workspace_id, environment_id, source, lookup.params)
     if lookup.kind == "prefill":
         lookup.options = to_value(body, source, field_in(definition, lookup.field_key) or {})
     else:

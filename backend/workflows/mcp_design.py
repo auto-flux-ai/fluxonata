@@ -9,6 +9,7 @@ Règles tenues ici, jamais déléguées au client :
 - jamais de secret : une connexion ne sort que par son nom, son libellé et son type (ni paramètres, ni identifiants) ;
 - chaque appel est audité avec le nom du client annoncé, pour distinguer un assistant externe de l'interface."""
 
+import importlib
 import inspect
 import json
 
@@ -411,10 +412,12 @@ def _base_path(url) -> str:
 
 def _http_hint(c) -> dict:
     cfg = c.config or {}
-    if c.kind not in ("http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4"):
+    if c.kind not in ("http_none", "http_bearer", "api_key", "basic", "oauth2_client", "oauth2_code", "aws_sigv4"):
         return {}
     hint: dict = {"base_path": _base_path(cfg.get("base_url"))}
-    if c.kind == "http_bearer":
+    if c.kind == "http_none":
+        hint["sends"] = "rien (service public : aucun jeton ni clé)"
+    elif c.kind == "http_bearer":
         hint["sends"] = "Authorization: Bearer <secret>"
     elif c.kind == "api_key":  # le nom de l'en-tête et le préfixe ne sont pas le secret
         where = cfg.get("in", "header")
@@ -1059,6 +1062,8 @@ def _register_controls() -> None:
     TOOLS.update(mcp_design_organize.read_tools())
     TOOLS.update(mcp_design_runs.read_tools())
     TOOLS.update(mcp_design_usage.read_tools())
+    # les tableaux de bord sont un module facultatif que rien n'importe : chargé par son nom, comme les routes et les fils du worker
+    TOOLS.update(importlib.import_module("dashboards.mcp").read_tools())
 
 
 _register_controls()

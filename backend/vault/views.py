@@ -284,6 +284,7 @@ class ConnectionUpdateSerializer(serializers.Serializer):
 
 
 CONFIG_FIELDS = {
+    Connection.Kind.HTTP_NONE: ("base_url", "test_path", "skip_tls_verify"),
     Connection.Kind.HTTP_BEARER: ("base_url", "test_path", "skip_tls_verify"),
     Connection.Kind.API_KEY: ("base_url", "in", "name", "prefix", "test_path", "skip_tls_verify"),
     Connection.Kind.BASIC: ("base_url", "username", "test_path", "skip_tls_verify"),
@@ -439,6 +440,7 @@ class ConnectionListCreateView(APIView):
         ser = ConnectionCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
+        _refuse_secret_for_public(d["kind"], d)
         env = Environment.objects.filter(workspace=ws, kind=d["environment"]).first() if d.get("environment") else None
         if d.get("environment") and env is None:
             raise serializers.ValidationError({"environment": "Environnement inconnu."})
@@ -500,6 +502,14 @@ class ConnectionListCreateView(APIView):
             tls_verification_disabled=netsec.skip_tls(config),
         )
         return Response(ConnectionSerializer(conn).data, status=201)
+
+
+def _refuse_secret_for_public(kind: str, d: dict) -> None:
+    """A service without authentication has nothing to keep secret: no value, no chosen secret, no external reference."""
+    if kind == Connection.Kind.HTTP_NONE and (
+        d.get("secret") or d.get("secret_value") or d.get("secret_provider") == Secret.Provider.VAULT
+    ):
+        raise serializers.ValidationError({"secret": "Un service sans authentification n'a pas de secret."})
 
 
 def _refuse_identity_change(d: dict, conn):
@@ -586,6 +596,7 @@ class ConnectionDetailView(APIView):
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
         _refuse_identity_change(d, conn)
+        _refuse_secret_for_public(conn.kind, d)
         _refuse_two_secrets(d)
         vault_ref = d.get("vault") or {}
         new_external = d.get("secret_provider") == Secret.Provider.VAULT

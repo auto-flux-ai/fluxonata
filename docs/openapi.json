@@ -6675,6 +6675,317 @@
                 }
             }
         },
+        "/api/v1/workspaces/{workspace}/dashboards/": {
+            "get": {
+                "operationId": "workspaces_dashboards_list",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "workspaces_dashboards_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/v1/workspaces/{workspace}/dashboards/{slug}/": {
+            "get": {
+                "operationId": "workspaces_dashboards_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "slug",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "workspaces_dashboards_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "slug",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "workspaces_dashboards_destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "slug",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/v1/workspaces/{workspace}/dashboards/{slug}/widgets/{key}/refresh/": {
+            "post": {
+                "operationId": "workspaces_dashboards_widgets_refresh_create",
+                "description": "Asks for a new reading now (any viewer): the worker does it, at most once in 30 seconds per widget.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "slug",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/v1/workspaces/{workspace}/dashboards/home/": {
+            "get": {
+                "operationId": "workspaces_dashboards_home_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/v1/workspaces/{workspace}/dashboards/preview/": {
+            "post": {
+                "operationId": "workspaces_dashboards_preview_create",
+                "description": "What a widget would show for a sample result pasted by its designer: no call to any source (an internal indicator is computed).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "workspace",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "workspaces"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Preview"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Preview"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Preview"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Preview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/workspaces/{workspace}/deploy/incoming/": {
             "post": {
                 "operationId": "workspaces_deploy_incoming_create",
@@ -16532,6 +16843,7 @@
             },
             "ConnectionCreateKindEnum": {
                 "enum": [
+                    "http_none",
                     "http_bearer",
                     "api_key",
                     "basic",
@@ -16548,7 +16860,7 @@
                     "generic"
                 ],
                 "type": "string",
-                "description": "* `http_bearer` - Service HTTP (jeton)\n* `api_key` - Service HTTP (clé d'API)\n* `basic` - Service HTTP (identifiant + mot de passe)\n* `oauth2_client` - Service HTTP (OAuth2, identifiants client)\n* `oauth2_code` - Service HTTP (OAuth2, autorisation par une personne)\n* `aws_sigv4` - Stockage S3 / services AWS (signature SigV4)\n* `postgres` - Base PostgreSQL (lecture seule)\n* `mysql` - Base MySQL / MariaDB (lecture seule)\n* `ldap` - Annuaire LDAP / Active Directory (lecture seule)\n* `sftp` - Serveur SFTP (fichiers texte)\n* `ssh` - Serveur SSH (commandes et session)\n* `imap` - Boîte e-mail (IMAP)\n* `smtp` - Serveur SMTP (envoi d'e-mails)\n* `generic` - Générique"
+                "description": "* `http_none` - Service HTTP (sans authentification)\n* `http_bearer` - Service HTTP (jeton)\n* `api_key` - Service HTTP (clé d'API)\n* `basic` - Service HTTP (identifiant + mot de passe)\n* `oauth2_client` - Service HTTP (OAuth2, identifiants client)\n* `oauth2_code` - Service HTTP (OAuth2, autorisation par une personne)\n* `aws_sigv4` - Stockage S3 / services AWS (signature SigV4)\n* `postgres` - Base PostgreSQL (lecture seule)\n* `mysql` - Base MySQL / MariaDB (lecture seule)\n* `ldap` - Annuaire LDAP / Active Directory (lecture seule)\n* `sftp` - Serveur SFTP (fichiers texte)\n* `ssh` - Serveur SSH (commandes et session)\n* `imap` - Boîte e-mail (IMAP)\n* `smtp` - Serveur SMTP (envoi d'e-mails)\n* `generic` - Générique"
             },
             "ConnectionUpdate": {
                 "type": "object",
@@ -18916,6 +19228,37 @@
                 "type": "string",
                 "description": "* `per_item` - Une exécution par nouvel élément\n* `batch` - Une exécution pour tous les nouveaux éléments"
             },
+            "Preview": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/PreviewKindEnum"
+                    },
+                    "source": {},
+                    "display": {},
+                    "sample": {
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "kind",
+                    "source"
+                ]
+            },
+            "PreviewKindEnum": {
+                "enum": [
+                    "kpi",
+                    "chart",
+                    "table",
+                    "gauge",
+                    "list",
+                    "text",
+                    "clock",
+                    "status"
+                ],
+                "type": "string",
+                "description": "* `kpi` - kpi\n* `chart` - chart\n* `table` - table\n* `gauge` - gauge\n* `list` - list\n* `text` - text\n* `clock` - clock\n* `status` - status"
+            },
             "Promotion": {
                 "type": "object",
                 "properties": {
@@ -19830,6 +20173,10 @@
                         "$ref": "#/components/schemas/SourcePreviewKindEnum"
                     },
                     "spec": {},
+                    "chart": {
+                        "type": "boolean",
+                        "default": false
+                    },
                     "config": {},
                     "sample": {},
                     "params": {
@@ -19843,8 +20190,7 @@
                 "required": [
                     "config",
                     "kind",
-                    "sample",
-                    "spec"
+                    "sample"
                 ]
             },
             "SourcePreviewKindEnum": {

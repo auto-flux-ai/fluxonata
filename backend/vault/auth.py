@@ -1,7 +1,7 @@
 """How a connection authenticates a call to a web service. Server-side only: the worker asks `credentials(conn)` right
 before sending, the result is used for that one request and never stored on a step.
 
-Kinds: bearer token, API key (header or query parameter), basic (identifier in the settings, password in the vault),
+Kinds: none (a public service), bearer token, API key (header or query parameter), basic (identifier in the settings, password in the vault),
 OAuth2 client credentials (token fetched and cached, encrypted), OAuth2 authorization code (a person authorizes once; the
 refresh token keeps the connection alive)."""
 
@@ -19,6 +19,7 @@ from . import external
 from .models import Connection, OAuthToken
 
 HTTP_KINDS = (
+    Connection.Kind.HTTP_NONE,
     Connection.Kind.HTTP_BEARER,
     Connection.Kind.API_KEY,
     Connection.Kind.BASIC,
@@ -137,6 +138,10 @@ def exchange_code(conn, code: str, redirect_uri: str, user) -> None:
 def credentials(conn) -> Credentials:
     cfg = conn.config or {}
     kind = conn.kind
+    if (
+        kind == Connection.Kind.HTTP_NONE
+    ):  # a public service: nothing is added to the call, and no secret exists to leak
+        return Credentials()
     if kind == Connection.Kind.HTTP_BEARER:
         s = _secret(conn)
         return Credentials({"Authorization": f"Bearer {s}"}, {}, [s])

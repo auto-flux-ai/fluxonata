@@ -92,6 +92,19 @@ def _mysql_ssl_args(cfg: dict) -> dict:
     return {"ssl": ctx}
 
 
+def _audit(sr, target, rows: int, started: float) -> None:
+    """One audit line per query of a step. A dashboard widget refreshes every few minutes: it sets `audit = False` and audits changes of state."""
+    if getattr(sr, "audit", True):
+        record(
+            "sql.query",
+            workspace=sr.run.workspace,
+            target=sr.run,
+            host=target.host,
+            rows=rows,
+            ms=int((time.monotonic() - started) * 1000),
+        )
+
+
 def _execute_mysql(sr, spec, conn, target) -> tuple[dict | None, dict | None]:
     import pymysql
     import pymysql.cursors
@@ -186,14 +199,7 @@ def _execute_mysql(sr, spec, conn, target) -> tuple[dict | None, dict | None]:
         db.close()
     truncated = len(rows) > spec["max_rows"]
     rows = json.loads(json.dumps(rows[: spec["max_rows"]], default=str))
-    record(
-        "sql.query",
-        workspace=sr.run.workspace,
-        target=sr.run,
-        host=target.host,
-        rows=len(rows),
-        ms=int((time.monotonic() - started) * 1000),
-    )
+    _audit(sr, target, len(rows), started)
     return {"rows": rows, "count": len(rows), "columns": columns, "truncated": truncated, "simulated": False}, None
 
 
@@ -275,12 +281,5 @@ def execute(sr) -> tuple[dict | None, dict | None]:
         }
     truncated = len(rows) > spec["max_rows"]
     rows = json.loads(json.dumps(rows[: spec["max_rows"]], default=str))
-    record(
-        "sql.query",
-        workspace=sr.run.workspace,
-        target=sr.run,
-        host=target.host,
-        rows=len(rows),
-        ms=int((time.monotonic() - started) * 1000),
-    )
+    _audit(sr, target, len(rows), started)
     return {"rows": rows, "count": len(rows), "columns": columns, "truncated": truncated, "simulated": False}, None

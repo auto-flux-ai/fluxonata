@@ -19,6 +19,7 @@ APP_URLCONFS = (
     "bundles",
     "ai",
     "extensions",
+    "dashboards",
 )
 
 PROBES = [  # servies par TOUS les rôles : une sonde de disponibilité doit répondre où qu'on la pose

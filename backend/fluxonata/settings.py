@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "bundles",
     "ai",
     "extensions",
+    "dashboards",
 ]
 # Extensions (ADR 0030) : paquets Python installés par l'administrateur, séparés par des virgules ; aucune par défaut. Un manifeste fautif est refusé, jamais fatal.
 ORCH_EXTENSIONS = env("ORCH_EXTENSIONS", "")

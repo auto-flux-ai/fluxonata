@@ -835,6 +835,7 @@ TOPIC_SUMMARY = {
     "skill": "skills IA",
     "coffre": "étape Coffre (HashiCorp Vault) : chercher, lire, références de secrets (débridage total)",
     "graphiques": "graphiques dans un formulaire (histogramme, courbe, nuage de points, camembert, radar) : bloc `chart`, données d'un workflow",
+    "tableaux_de_bord": "tableaux de bord et widgets (indicateurs, graphiques, tableaux) alimentés par une API, une base, un workflow ou les indicateurs de l'espace",
     "parcours": "parcours guidé : étape Formulaire `ask` (questions, étapes techniques entre elles, retour en arrière)",
     "flux": "flux RSS / Atom : étape `feed`, filtre d'éléments, déclencheurs de flux et de flux continu",
     "httppublic": "étape `http_public` : appeler un service SANS authentification (aucune connexion)",
@@ -851,6 +852,7 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "declencheurs": ("trigger_inputs",),
     "listes": ("form_source",),
     "graphiques": ("form_chart", "guided"),
+    "tableaux_de_bord": ("dashboard",),
     "form": ("form", "form_full", "form_rules", "form_source"),
     "controles": ("controls",),
     "action": ("action",),
@@ -893,6 +895,14 @@ GUIDED_GUIDE = (
     "l'essai à blanc simule la question (réponses vides) : prévoyez des branches qui tolèrent des réponses vides, ou donnez `prefill`. "
     "Pour qu'il apparaisse dans le catalogue, une personne publie le workflow et le range au catalogue. Dites-lui aussi que « Traitement en cours » s'affiche entre deux questions pendant les étapes techniques."
 )
+
+
+def _dashboards():
+    """Le guide des tableaux de bord vit avec leur module (facultatif, chargé par son nom : rien ne l'importe)."""
+    import importlib
+
+    return importlib.import_module("dashboards.mcp")
+
 
 CHART_GUIDE = (
     "GRAPHIQUES D'UN FORMULAIRE. Un champ de type `chart` est un BLOC D'AFFICHAGE (comme `paragraph`) : il n'a pas de valeur, n'est ni lié à une entrée du workflow ni envoyé à la soumission. "
@@ -1159,7 +1169,9 @@ def guide(topic: str, workspace=None) -> dict:
         "ansible_action": ANSIBLE_ACTION_EXAMPLE,
         "skill": SKILL_EXAMPLE,
         "guided": GUIDED_EXAMPLE,
+        "dashboard": _dashboards().EXAMPLE,
     }
+    sections["tableaux_de_bord"] = _dashboards().GUIDE
     sections["coffre"] = VAULT_GUIDE
     sections["parcours"] = GUIDED_GUIDE
     sections["graphiques"] = CHART_GUIDE

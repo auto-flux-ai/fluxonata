@@ -27,6 +27,7 @@ interface Conn {
   last_test_message: string;
 }
 const KIND: Record<string, string> = {
+  http_none: "Service HTTP — sans authentification (service public)",
   http_bearer: "Service HTTP — jeton porteur",
   api_key: "Service HTTP — clé d'API",
   basic: "Service HTTP — identifiant + mot de passe",
@@ -56,6 +57,7 @@ const URL_HINT = "https://api.exemple.org/";
 /** Chemin appelé par « Tester » : la racine d'une API répond souvent 404 (ex. GitLab /api/v4/), un chemin réel (/user) vérifie vraiment les identifiants. */
 const TEST_PATH: CfgField = { key: "test_path", label: "Chemin de test (facultatif)", placeholder: "/user", optional: true };
 const CONFIG: Record<string, CfgField[]> = {
+  http_none: [{ key: "base_url", label: "Adresse du service", placeholder: URL_HINT }, TEST_PATH, SKIP_TLS],
   http_bearer: [{ key: "base_url", label: "Adresse du service", placeholder: URL_HINT }, TEST_PATH, SKIP_TLS],
   api_key: [
     { key: "base_url", label: "Adresse du service", placeholder: URL_HINT },
@@ -303,7 +305,7 @@ export function ConnectionsPage() {
         label: f.label,
         kind: f.kind,
         environment: f.environment || null,
-        ...secretChoicePayload(f.sc),
+        ...(f.kind === "http_none" ? {} : secretChoicePayload(f.sc)), // a public service has no secret
         config: Object.fromEntries(Object.entries(f.cfg).filter(([, v]) => v !== "")),
       },
       {
@@ -509,15 +511,19 @@ export function ConnectionsPage() {
                 Après avoir changé ces paramètres, testez la connexion{editing.kind === "oauth2_code" ? " et autorisez-la de nouveau si besoin" : ""}.
               </p>
             )}
-            <SecretChoice
-              idBase="e-sc"
-              value={ef.sc}
-              onChange={(sc) => setEf({ ...ef, sc })}
-              secrets={secrets}
-              current={editing.secret}
-              allowDynamic={DYNAMIC_KINDS.includes(editing.kind)}
-              {...(editing.kind === "ssh" ? { multiline: true, internalLabel: "Mot de passe OU clé privée du compte", instructions: SSH_SECRET_HELP } : {})}
-            />
+            {editing.kind === "http_none" ? (
+              <p className="hint">Service public : aucun secret n'est envoyé.</p>
+            ) : (
+              <SecretChoice
+                idBase="e-sc"
+                value={ef.sc}
+                onChange={(sc) => setEf({ ...ef, sc })}
+                secrets={secrets}
+                current={editing.secret}
+                allowDynamic={DYNAMIC_KINDS.includes(editing.kind)}
+                {...(editing.kind === "ssh" ? { multiline: true, internalLabel: "Mot de passe OU clé privée du compte", instructions: SSH_SECRET_HELP } : {})}
+              />
+            )}
             {update.error && (
               <p role="alert" className="field-error">
                 Erreur : {errorText(update.error)}
@@ -610,6 +616,14 @@ export function ConnectionsPage() {
                     <option value="prod">Production uniquement</option>
                   </select>
                 </div>
+                {f.kind === "http_none" && (
+                  <p className="hint">Aucun jeton ni clé n'est envoyé : à réserver aux services publics (CVE, flux de statut, données ouvertes).</p>
+                )}
+                {f.kind === "http_none" && create.error && (
+                  <p role="alert" className="field-error">
+                    Erreur : {errorText(create.error)}
+                  </p>
+                )}
                 <div className="actions">
                   <button type="button" onClick={() => setStep(0)}>
                     Retour
@@ -617,10 +631,15 @@ export function ConnectionsPage() {
                   <button
                     type="button"
                     className="primary"
-                    disabled={!f.label || !f.name || (CONFIG[f.kind] ?? []).some((c) => !c.optional && !userKeys.includes(c.key) && !f.cfg[c.key])}
-                    onClick={() => setStep(2)}
+                    disabled={
+                      !f.label ||
+                      !f.name ||
+                      (CONFIG[f.kind] ?? []).some((c) => !c.optional && !userKeys.includes(c.key) && !f.cfg[c.key]) ||
+                      (f.kind === "http_none" && create.isPending)
+                    }
+                    onClick={f.kind === "http_none" ? submit : () => setStep(2)}
                   >
-                    Continuer
+                    {f.kind === "http_none" ? "Enregistrer la connexion" : "Continuer"}
                   </button>
                 </div>
               </>
