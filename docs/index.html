@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -136,6 +136,24 @@ footer a{margin:0 8px}
   *,*::before,*::after{animation:none!important;transition:none!important}
   .reveal{opacity:1;transform:none}html{scroll-behavior:auto}
 }
+
+/* --- Style 1 renforcé --- */
+:root{--bg:#050814}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(500px circle at var(--mx,50%) var(--my,20%),rgba(45,212,191,.13),transparent 60%)}
+header.bar,main,footer{position:relative;z-index:1}
+.grid{grid-template-columns:repeat(6,1fr)}
+.grid .card{grid-column:span 2}
+.grid .card:nth-child(1),.grid .card:nth-child(6){grid-column:span 3}
+.card::after{content:"";position:absolute;inset:-1px;border-radius:19px;padding:1px;background:var(--grad);opacity:0;transition:opacity .25s;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.card:hover::after{opacity:1}
+.marq{overflow:hidden;border-block:1px solid var(--line);padding:14px 0;margin:50px 0 0;mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.marq div{display:flex;gap:44px;width:max-content;animation:mq 38s linear infinite;color:var(--mut);font-size:15px;white-space:nowrap}
+.marq span::before{content:"◆";color:var(--teal);margin-right:12px;font-size:10px}
+@keyframes mq{to{transform:translateX(-50%)}}
+h1{font-size:clamp(36px,6vw,66px)}
+.flow{transform:perspective(1200px) rotateX(4deg);transition:transform .5s}
+.flow:hover{transform:perspective(1200px) rotateX(0)}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.grid .card,.grid .card:nth-child(n){grid-column:auto}}
 </style>
 </head>
 <body>
@@ -197,6 +215,7 @@ footer a{margin:0 8px}
   </div>
 </div></div>
 
+<div class="marq" aria-hidden="true"><div><span>Éditeur graphique</span><span>Actions en conteneur</span><span>Approbations humaines</span><span>Runners distants</span><span>Formulaires</span><span>Parcours guidés</span><span>Secrets chiffrés</span><span>Audit append-only</span><span>IA encadrée</span><span>Multi-espaces</span><span>API REST</span><span>Flux RSS et SSE</span><span>Éditeur graphique</span><span>Actions en conteneur</span><span>Approbations humaines</span><span>Runners distants</span><span>Formulaires</span><span>Parcours guidés</span><span>Secrets chiffrés</span><span>Audit append-only</span><span>IA encadrée</span><span>Multi-espaces</span><span>API REST</span><span>Flux RSS et SSE</span></div></div>
 <section id="capacites"><div class="wrap">
   <h2 class="reveal">Tout pour <span class="g">orchestrer sans enfermer</span></h2>
   <p class="sub reveal">Chaque capacité est versionnée, relisible et auditable. Rien n'est une boîte noire.</p>
@@ -332,5 +351,6 @@ scripts/smoke.sh
   };
 })();
 </script>
+<script>document.addEventListener("pointermove",function(e){document.body.style.setProperty("--mx",e.clientX+"px");document.body.style.setProperty("--my",e.clientY+"px")},{passive:true})</script>
 </body>
 </html>
