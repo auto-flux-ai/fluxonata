@@ -443,7 +443,20 @@ def test_the_dynamic_list_example_is_a_valid_form_and_reads_a_real_shaped_reply(
 def test_the_listes_topic_warns_about_the_silent_cut_at_200_and_teaches_the_search_parameter():
     text = guide("listes")["guide"]
     assert all(
-        w in text for w in ("200 options", "SANS erreur", "combobox", "{q}", "300 ms", "UNE fois", "cache/?environment")
+        w in text
+        for w in (
+            "200 options",
+            "SANS erreur",
+            "combobox",
+            "{q}",
+            "300 ms",
+            "UNE fois",
+            "cache/?environment",
+            "&fields=name",
+            "&in=reseaux",
+            "interfaces.nom",
+            "inventaire.reseaux",
+        )
     )
 
 

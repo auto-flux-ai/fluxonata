@@ -361,32 +361,83 @@ def read_cache(key: ApiKey, workflow_slug: str, environment: str) -> dict:
 
 
 MAX_CACHE_QUERY = 100
+MAX_CACHE_FIELDS = 5
+MAX_PATH_DEPTH = 4
 
 
-def _matches(item, needle: str) -> bool:
+def parse_search_fields(raw: str) -> tuple[str, ...]:
+    """`name,config.vlan` -> ('name', 'config.vlan') : au plus 5 chemins pointés de 64 caractères et 4 niveaux au plus.
+
+    Les espaces, les doublons, les noms vides et les chemins mal formés (`a..b`, trop profonds) sont écartés."""
+    seen: list[str] = []
+    for part in raw.split(","):
+        name = part.strip()[:64]
+        segments = name.split(".")
+        if name and len(segments) <= MAX_PATH_DEPTH and all(segments) and name not in seen:
+            seen.append(name)
+    return tuple(seen[:MAX_CACHE_FIELDS])
+
+
+def _texts(node, path: tuple[str, ...]):
+    """Les textes trouvés en suivant `path` à travers les objets ET les tableaux (chaque élément d'un tableau est suivi)."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _texts(item, path)
+    elif path:
+        if isinstance(node, dict) and path[0] in node:
+            yield from _texts(node[path[0]], path[1:])
+    elif node is not None:
+        yield node if isinstance(node, str) else json.dumps(node, ensure_ascii=False, default=str)
+
+
+def _matches(item, needle: str, paths: tuple[tuple[str, ...], ...]) -> bool:
+    if paths and isinstance(item, dict):  # on ne cherche que dans ces chemins de l'élément
+        return any(needle in text.lower() for path in paths for text in _texts(item, path))
     text = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False, default=str)
     return needle in text.lower()
 
 
-def filter_cache_value(value, query: str):
+def _filter_list(part: list, needle: str, paths: tuple[tuple[str, ...], ...]):
+    kept = [i for i in part if _matches(i, needle, paths)]
+    return kept, len(part), len(kept)
+
+
+def _filter_at(node, path: tuple[str, ...], needle: str, paths: tuple[tuple[str, ...], ...]):
+    """Filtre la liste placée au bout de `path` en descendant dans les objets ; tout le reste est rendu tel quel."""
+    if not isinstance(node, dict) or path[0] not in node:
+        return node, 0, 0
+    child = node[path[0]]
+    if len(path) > 1:
+        child, total, kept = _filter_at(child, path[1:], needle, paths)
+    elif isinstance(child, list):
+        child, total, kept = _filter_list(child, needle, paths)
+    else:
+        return node, 0, 0
+    return {**node, path[0]: child}, total, kept
+
+
+def filter_cache_value(value, query: str, fields: tuple[str, ...] = (), lists: tuple[str, ...] = ()):
     """Garde, dans une valeur de cache, les éléments des listes qui contiennent `query` (sans tenir compte de la casse).
 
+    Sans `fields`, la recherche porte sur tout l'élément ; avec `fields` (chemins pointés : `name`, `config.vlan`, `interfaces.nom`),
+    sur ces seuls chemins des éléments qui sont des objets, à travers les objets et les tableaux (un tableau compte dès qu'UN de ses
+    éléments correspond) ; un élément sans ces chemins n'est pas gardé, un élément qui n'est pas un objet est cherché en entier.
     Une liste est filtrée ; un objet l'est liste par liste, au premier niveau (`{"rows": [...]}`) ; le reste est rendu tel quel.
+    Avec `lists` (chemins pointés vers des listes : `reseaux`, `inventaire.reseaux`), seules ces listes sont filtrées (les autres,
+    rendues telles quelles, ne comptent pas dans les totaux) ; sans effet quand la valeur est elle-même une liste.
     Renvoie (valeur filtrée, nombre d'éléments avant, nombre gardés)."""
     needle = query.strip().lower()[:MAX_CACHE_QUERY]
+    paths = tuple(tuple(f.split(".")) for f in fields)
     if isinstance(value, list):
-        kept = [i for i in value if _matches(i, needle)]
-        return kept, len(value), len(kept)
+        return _filter_list(value, needle, paths)
     if not isinstance(value, dict):
         return value, 0, 0
-    out, total, kept_n = {}, 0, 0
-    for name, part in value.items():
-        if isinstance(part, list):
-            kept = [i for i in part if _matches(i, needle)]
-            total, kept_n, out[name] = total + len(part), kept_n + len(kept), kept
-        else:
-            out[name] = part
-    return out, total, kept_n
+    targets = [tuple(name.split(".")) for name in lists] or [(k,) for k, v in value.items() if isinstance(v, list)]
+    total = kept_n = 0
+    for target in targets:
+        value, total_part, kept_part = _filter_at(value, target, needle, paths)
+        total, kept_n = total + total_part, kept_n + kept_part
+    return value, total, kept_n
 
 
 def _read_cache_locked(sub: Subscription, product: Product, plan: Plan, workflow_slug: str, environment: str) -> dict:

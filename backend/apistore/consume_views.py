@@ -81,8 +81,14 @@ class CacheReadView(ConsumerView):
             return _refusal(exc)
         query = request.query_params.get("q", "").strip()
         if query:  # recherche côté serveur : une saisie plus longue que la borne est coupée, jamais refusée
-            body["value"], total, kept = service.filter_cache_value(body["value"], query)
+            fields = service.parse_search_fields(request.query_params.get("fields", ""))
+            lists = service.parse_search_fields(request.query_params.get("in", ""))
+            body["value"], total, kept = service.filter_cache_value(body["value"], query, fields, lists)
             body["filter"] = {"q": query[: service.MAX_CACHE_QUERY], "total": total, "kept": kept}
+            if fields:
+                body["filter"]["fields"] = list(fields)
+            if lists:
+                body["filter"]["in"] = list(lists)
         response = Response(body)
         response["Cache-Control"] = "private, no-store"
         return response

@@ -4,6 +4,14 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**API store : recherche côté serveur dans le cache (?q=, fields, in, chemins pointés) ; MCP : listes dynamiques de plus de 200 éléments**
+
+- API store : la recherche du cache peut cibler des champs (?q=…&fields=name,id) ; guide MCP et doc ; tests
+- API store : la recherche du cache peut viser une liste (?q=…&in=reseaux), les autres listes sont rendues telles quelles ; guide MCP et doc ; tests
+- API store : la recherche du cache accepte des chemins pointes (fields=config.vlan, interfaces.nom ; in=inventaire.reseaux), a travers objets et tableaux ; guide MCP et doc ; tests
+
+## Modifications
+
 **API store**
 
 - MCP de conception : le topic listes signale la coupe silencieuse a 200 options et enseigne le parametre q (combobox) et la liste en deux temps ; tests
