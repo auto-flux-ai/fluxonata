@@ -5,7 +5,12 @@ import { Badge } from "../../components/AdminUi";
 import { HelpTip } from "../../components/HelpTip";
 import { errorText } from "../../lib";
 
-interface Env { kind: string; name: string; active: boolean; busy_runs: number }
+interface Env {
+  kind: string;
+  name: string;
+  active: boolean;
+  busy_runs: number;
+}
 
 /** Les environnements ouverts sur CE serveur. Un serveur de production n'en garde qu'un : les autres disparaissent de l'interface et de toute
  * création de lancement, les exécutions déjà faites restent lisibles. Administrateurs de la plate-forme seulement ; le serveur revérifie
@@ -32,14 +37,19 @@ export function EnvironmentsTab() {
       <div className="toolbar-row">
         <span style={{ flex: 1 }}>
           <HelpTip caption="À savoir">
-            Sur un serveur de production, ne laissez que « Production » : les environnements de développement et de recette disparaissent de l'interface, et
-            le bandeau d'avertissement ainsi que les couleurs d'alerte de la production ne s'affichent plus. Les exécutions déjà faites dans un environnement
-            fermé restent consultables. Un environnement ne se ferme pas tant que des exécutions y sont en cours.
+            Sur un serveur de production, ne laissez que « Production » : les environnements de développement et de recette disparaissent de l'interface, et le
+            bandeau d'avertissement ainsi que les couleurs d'alerte de la production ne s'affichent plus. Les exécutions déjà faites dans un environnement fermé
+            restent consultables. Un environnement ne se ferme pas tant que des exécutions y sont en cours.
           </HelpTip>
         </span>
       </div>
       <section className="adm-card">
-        <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
           <fieldset className="field">
             <legend>Environnements ouverts sur ce serveur</legend>
             {rows.map((r) => (
@@ -50,12 +60,32 @@ export function EnvironmentsTab() {
               </div>
             ))}
           </fieldset>
-          {chosen.length === 0 && <p role="alert" className="field-error">Gardez au moins un environnement ouvert.</p>}
+          {chosen.length === 0 && (
+            <p role="alert" className="field-error">
+              Gardez au moins un environnement ouvert.
+            </p>
+          )}
           {chosen.length === 1 && <p className="hint">Un seul environnement ouvert : l'interface n'affichera plus de bandeau d'avertissement.</p>}
-          {save.error && <p role="alert" className="field-error">Erreur : {errorText(save.error)}</p>}
+          {save.error && (
+            <p role="alert" className="field-error">
+              Erreur : {errorText(save.error)}
+            </p>
+          )}
           <div className="actions">
-            <button type="submit" className="primary" disabled={!dirty || chosen.length === 0 || save.isPending}>Enregistrer</button>
-            {dirty && <button type="button" onClick={() => { save.reset(); setDraft(null); }}>Annuler les changements</button>}
+            <button type="submit" className="primary" disabled={!dirty || chosen.length === 0 || save.isPending}>
+              Enregistrer
+            </button>
+            {dirty && (
+              <button
+                type="button"
+                onClick={() => {
+                  save.reset();
+                  setDraft(null);
+                }}
+              >
+                Annuler les changements
+              </button>
+            )}
           </div>
         </form>
       </section>

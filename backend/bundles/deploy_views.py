@@ -269,7 +269,8 @@ def _remote(
 
 
 def _remote_error(status: int, payload: dict) -> str:
-    err = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+    raw_err = payload.get("error")
+    err: dict = raw_err if isinstance(raw_err, dict) else {}
     msg = err.get("message") or payload.get("detail") or ""
     if status in (401, 403):
         return "Le serveur cible refuse le jeton (invalide, expiré ou sans droit de publication)."

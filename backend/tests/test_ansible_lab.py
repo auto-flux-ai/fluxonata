@@ -306,7 +306,7 @@ def test_the_lab_workflow_validates_every_point_on_real_machines(space, lab, liv
     except Exception as exc:  # noqa: BLE001 - construction de l'image des machines (réseau), ports, droits : on dit pourquoi
         labmod.down(lab)
         pytest.skip(f"laboratoire non démarrable : {str(exc)[:200]}")
-    agent = None
+    agent = thread = None
     try:
         settings.ORCH_ANSIBLE_NETWORK = lab.network
         settings.ORCH_LEASE_SECONDS = 10
@@ -349,4 +349,7 @@ def test_the_lab_workflow_validates_every_point_on_real_machines(space, lab, liv
     finally:
         if agent is not None:
             agent.stop.set()
+        if thread is not None:
+            # attendre vraiment l'agent : un fil encore actif interroge le serveur de test pendant que la base est vidée (interblocage au démontage)
+            thread.join(timeout=60)
         labmod.down(lab)

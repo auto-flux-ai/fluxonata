@@ -7,16 +7,33 @@ const graph = (edges: Graph["edges"], detached?: Graph["detached"]) =>
 
 describe("Étapes reliées à Fin", () => {
   it("une étape sans aucun lien sortant va vers Fin", () => {
-    expect(endSteps(graph([{ from: "a", to: "b" }, { from: "b", to: "c" }])).map((n) => n.id)).toEqual(["c"]);
+    expect(
+      endSteps(
+        graph([
+          { from: "a", to: "b" },
+          { from: "b", to: "c" },
+        ]),
+      ).map((n) => n.id),
+    ).toEqual(["c"]);
   });
 
   it("une étape qui n'a que le lien « En cas d'erreur » va aussi vers Fin (sa sortie normale reste visible)", () => {
-    const ids = endSteps(graph([{ from: "a", to: "b", label: "error" }, { from: "b", to: "c" }])).map((n) => n.id);
+    const ids = endSteps(
+      graph([
+        { from: "a", to: "b", label: "error" },
+        { from: "b", to: "c" },
+      ]),
+    ).map((n) => n.id);
     expect(ids).toEqual(["a", "c"]);
   });
 
   it("une étape qui a un lien normal et un lien d'erreur n'est pas reliée à Fin", () => {
-    const ids = endSteps(graph([{ from: "a", to: "b" }, { from: "a", to: "c", label: "error" }])).map((n) => n.id);
+    const ids = endSteps(
+      graph([
+        { from: "a", to: "b" },
+        { from: "a", to: "c", label: "error" },
+      ]),
+    ).map((n) => n.id);
     expect(ids).toEqual(["b", "c"]);
   });
 

@@ -88,7 +88,16 @@ export function fromCron(cron: string): Spec {
       for (let d = Number(range[1] ?? 0); d <= Number(range[2] ?? 0); d++) days.push(d % 7);
       return { ...base, freq: "weekly", time, days };
     }
-    if (/^\d(,\d)*$/.test(dow)) return { ...base, freq: "weekly", time, days: dow.split(",").map(Number).map((d) => d % 7) };
+    if (/^\d(,\d)*$/.test(dow))
+      return {
+        ...base,
+        freq: "weekly",
+        time,
+        days: dow
+          .split(",")
+          .map(Number)
+          .map((d) => d % 7),
+      };
   }
   return { ...base, freq: "custom" };
 }
@@ -96,7 +105,7 @@ export function fromCron(cron: string): Spec {
 const listFr = (items: string[]) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}`);
 
 /** La phrase affichée sous le formulaire : ce qui va réellement se passer. */
-export function describe(s: Spec, timezone: string): string {
+export function describeSchedule(s: Spec, timezone: string): string {
   const [h, m] = parseTime(s.time);
   const at = `${pad(h)}:${pad(m)}`;
   const tz = timezone ? ` (heure : ${timezone})` : "";
@@ -115,7 +124,10 @@ export function describe(s: Spec, timezone: string): string {
       return `Lancé le ${listFr(d.map((x) => WEEK.find((w) => w.cron === x)?.long ?? ""))} à ${at}${tz}.`;
     }
     case "monthly":
-      return `Lancé le ${s.monthDay === 1 ? "1er" : s.monthDay} de chaque mois à ${at}${tz}${s.monthDay > 28 ? ". Les mois plus courts sont sautés." : ""}.`.replace("..", ".");
+      return `Lancé le ${s.monthDay === 1 ? "1er" : s.monthDay} de chaque mois à ${at}${tz}${s.monthDay > 28 ? ". Les mois plus courts sont sautés." : ""}.`.replace(
+        "..",
+        ".",
+      );
     default:
       return s.custom.trim() ? `Expression cron : ${s.custom.trim()}${tz}.` : "Saisissez une expression cron.";
   }

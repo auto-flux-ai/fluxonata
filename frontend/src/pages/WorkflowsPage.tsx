@@ -332,7 +332,13 @@ export function WorkflowsPage() {
                         </Link>
                       )}{" "}
                       {w.latest_version && can("publish") && deployOn && (
-                        <button type="button" className="icon-btn" onClick={() => setSending(w)} aria-label={`Publier ${w.name} vers un autre serveur`} title="Publier vers un autre serveur">
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => setSending(w)}
+                          aria-label={`Publier ${w.name} vers un autre serveur`}
+                          title="Publier vers un autre serveur"
+                        >
                           <span aria-hidden="true">⇪</span>
                         </button>
                       )}{" "}

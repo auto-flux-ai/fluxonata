@@ -268,8 +268,16 @@ export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; 
           {computed && (
             <>
               <label htmlFor="http-conn-expr">Nom de la connexion (expression)</label>
-              <input id="http-conn-expr" value={node.connection ?? ""} placeholder="{{ inputs.connexion }}" onChange={(e) => onUpdate({ connection: e.target.value })} />
-              <HelpTip>Le nom est calculé au lancement, ex. <code>{"{{ inputs.connexion }}"}</code>. La connexion doit exister dans cet espace et cet environnement (type « Service HTTP »).</HelpTip>
+              <input
+                id="http-conn-expr"
+                value={node.connection ?? ""}
+                placeholder="{{ inputs.connexion }}"
+                onChange={(e) => onUpdate({ connection: e.target.value })}
+              />
+              <HelpTip>
+                Le nom est calculé au lancement, ex. <code>{"{{ inputs.connexion }}"}</code>. La connexion doit exister dans cet espace et cet environnement
+                (type « Service HTTP »).
+              </HelpTip>
             </>
           )}
         </div>
@@ -474,7 +482,10 @@ export function HttpConfig({ node, onUpdate, open = false }: { node: GraphNode; 
           value={node.max_response_kb ?? 256}
           onChange={(e) => onUpdate({ max_response_kb: Number(e.target.value) })}
         />
-        <HelpTip>Au-delà, la réponse est coupée et la sortie porte <code>truncated: true</code>. Pour un gros contenu, utilisez plutôt « Enregistrer la réponse comme fichier ».</HelpTip>
+        <HelpTip>
+          Au-delà, la réponse est coupée et la sortie porte <code>truncated: true</code>. Pour un gros contenu, utilisez plutôt « Enregistrer la réponse comme
+          fichier ».
+        </HelpTip>
       </div>
       <div className="field field-inline">
         <input id="http-fail" type="checkbox" checked={node.fail_on_status !== false} onChange={(e) => onUpdate({ fail_on_status: e.target.checked })} />

@@ -91,7 +91,7 @@ test("Programmer : un workflow programme le lancement d'un autre, qui part à l'
   await page.reload();
   await page.getByRole("tab", { name: "Lancements programmés" }).click();
   await expect(row.getByText("Lancé")).toBeVisible();
-  await expect(row.getByRole("link", { name: "Voir l'exécution" })).toHaveAttribute("href", `/executions/${firedRun}`);
+  await expect(row.getByRole("link", { name: "Voir l'exécution" })).toHaveAttribute("href", `/runs/${firedRun}`);
   await expectNoA11yViolations(page);
 
   for (const s of [cible, planner]) await call(page, "DELETE", `/workflows/${s}/delete/`);

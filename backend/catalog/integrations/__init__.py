@@ -47,35 +47,32 @@ def _put(body: dict, key: str, value) -> None:
     cur[last] = value
 
 
-def render(op: dict, params: dict) -> dict:
-    """Request parts of an operation for the given (already resolved) parameter values. Raises ValueError (French message)."""
-    values = params if isinstance(params, dict) else {}
-    path, query, headers, body = op["path"], {}, dict(op.get("headers") or {}), dict(op.get("body_defaults") or {})
-    for p in op["params"]:
-        v = values.get(p["name"])
-        missing = v is None or v == ""
-        if missing:
-            if p.get("required"):
-                raise ValueError(f"Paramètre obligatoire manquant : « {p['label']} ».")
-            if p.get("default") is None:
-                continue
-            v = p["default"]
-        v = _coerce(v, p["type"])
-        if p["in"] == "path":
-            path = path.replace("{" + p["name"] + "}", quote(str(v), safe="/" if p.get("raw") else ""))
-        elif p["in"] == "query":
-            if p.get("key") == "*" and isinstance(v, dict):
-                query.update({str(k): x for k, x in v.items()})
-            else:
-                query[p.get("key", p["name"])] = (
-                    json.dumps(v) if isinstance(v, (dict, list)) else str(v).lower() if isinstance(v, bool) else v
-                )
-        elif p["in"] == "header":
-            headers[p.get("key", p["name"])] = str(v)
-        elif p.get("key") == "*" and isinstance(v, dict):
-            body.update(v)
+def _query_value(v):
+    return json.dumps(v) if isinstance(v, (dict, list)) else str(v).lower() if isinstance(v, bool) else v
+
+
+def _place(p: dict, v, parts: dict) -> None:
+    """Puts one parameter value where the catalogue says (path, query, header or body) in the request parts being built."""
+    where = p["in"]
+    if where == "path":
+        quoted = quote(str(v), safe="/" if p.get("raw") else "")
+        parts["path"] = parts["path"].replace("{" + p["name"] + "}", quoted)
+    elif where == "query":
+        if p.get("key") == "*" and isinstance(v, dict):
+            parts["query"].update({str(k): x for k, x in v.items()})
         else:
-            _put(body, p.get("key", p["name"]), v)
+            parts["query"][p.get("key", p["name"])] = _query_value(v)
+    elif where == "header":
+        parts["headers"][p.get("key", p["name"])] = str(v)
+    elif p.get("key") == "*" and isinstance(v, dict):
+        parts["body"].update(v)
+    else:
+        _put(parts["body"], p.get("key", p["name"]), v)
+
+
+def _payload(op: dict, body: dict):
+    """The body to send and its format: a text body, the collected fields, or the operation's fixed body; a service that
+    wants its JSON INSIDE a form field (iTop: `json_data=<json>`) gets it wrapped."""
     fmt = op.get("body_format", "json")
     payload = None
     if fmt == "text":
@@ -85,13 +82,34 @@ def render(op: dict, params: dict) -> dict:
     elif op.get("body_static") is not None:
         payload = op["body_static"]
     if payload is not None and op.get("form_json_field"):
-        # un service (iTop) attend le JSON DANS un champ de formulaire : `json_data=<json>`
         payload, fmt = {op["form_json_field"]: json.dumps(payload, ensure_ascii=False)}, "form"
+    return payload, fmt
+
+
+def render(op: dict, params: dict) -> dict:
+    """Request parts of an operation for the given (already resolved) parameter values. Raises ValueError (French message)."""
+    values = params if isinstance(params, dict) else {}
+    parts: dict = {
+        "path": op["path"],
+        "query": {},
+        "headers": dict(op.get("headers") or {}),
+        "body": dict(op.get("body_defaults") or {}),
+    }
+    for p in op["params"]:
+        v = values.get(p["name"])
+        if v is None or v == "":
+            if p.get("required"):
+                raise ValueError(f"Paramètre obligatoire manquant : « {p['label']} ».")
+            if p.get("default") is None:
+                continue
+            v = p["default"]
+        _place(p, _coerce(v, p["type"]), parts)
+    payload, fmt = _payload(op, parts["body"])
     return {
         "method": op["method"],
-        "path": path,
-        "query": query,
-        "headers": headers,
+        "path": parts["path"],
+        "query": parts["query"],
+        "headers": parts["headers"],
         "body": payload,
         "body_format": fmt,
         "pagination": op.get("pagination"),

@@ -4,7 +4,7 @@ import { api, type WorkflowSummary } from "../../api";
 import { defaultsFor, SchemaForm, validateValues } from "../../components/SchemaForm";
 import { useApp } from "../../context";
 import { errorText } from "../../lib";
-import { DEFAULT_SPEC, describe, EVERY_MINUTES, FREQUENCIES, type Freq, type Spec, timezones, toCron, WEEK } from "./scheduleSpec";
+import { DEFAULT_SPEC, describeSchedule, EVERY_MINUTES, FREQUENCIES, type Freq, type Spec, timezones, toCron, WEEK } from "./scheduleSpec";
 
 export const SCHEDULE_FORM_ID = "sched-form";
 
@@ -29,7 +29,12 @@ function Upcoming({ cron, timezone }: { cron: string; timezone: string }) {
     retry: false,
     staleTime: 60_000,
   });
-  if (q.isError) return <p role="alert" className="field-error">Cette fréquence n'est pas valide : {errorText(q.error)}</p>;
+  if (q.isError)
+    return (
+      <p role="alert" className="field-error">
+        Cette fréquence n'est pas valide : {errorText(q.error)}
+      </p>
+    );
   if (!q.data) return null;
   return (
     <p className="hint" aria-live="polite">
@@ -40,7 +45,17 @@ function Upcoming({ cron, timezone }: { cron: string; timezone: string }) {
 }
 
 /** Création d'une planification pensée pour quelqu'un qui ne connaît pas la syntaxe cron : on dit « quand », la plateforme écrit l'expression. */
-export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { workflows: WorkflowSummary[]; initialWorkflow: string; error?: unknown; onSubmit: (p: SchedulePayload) => void }) {
+export function ScheduleForm({
+  workflows,
+  initialWorkflow,
+  error,
+  onSubmit,
+}: {
+  workflows: WorkflowSummary[];
+  initialWorkflow: string;
+  error?: unknown;
+  onSubmit: (p: SchedulePayload) => void;
+}) {
   const [name, setName] = useState("");
   const [workflow, setWorkflow] = useState(initialWorkflow);
   const [spec, setSpec] = useState<Spec>(DEFAULT_SPEC);
@@ -83,7 +98,11 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
         <label htmlFor="s-w">Quel workflow lancer ?</label>
         <select id="s-w" value={workflow} onChange={(e) => pick(e.target.value)} required>
           <option value="">Choisir…</option>
-          {workflows.map((w) => <option key={w.slug} value={w.slug}>{w.name}</option>)}
+          {workflows.map((w) => (
+            <option key={w.slug} value={w.slug}>
+              {w.name}
+            </option>
+          ))}
         </select>
       </div>
       <div className="field">
@@ -96,14 +115,22 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
         <div className="field">
           <label htmlFor="s-f">Fréquence</label>
           <select id="s-f" value={spec.freq} onChange={(e) => setFreq(e.target.value as Freq)}>
-            {FREQUENCIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {FREQUENCIES.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
           </select>
         </div>
         {spec.freq === "minutes" && (
           <div className="field">
             <label htmlFor="s-every">Toutes les</label>
             <select id="s-every" value={spec.every} onChange={(e) => set({ every: Number(e.target.value) })}>
-              {(EVERY_MINUTES.includes(spec.every) ? EVERY_MINUTES : [...EVERY_MINUTES, spec.every].sort((a, b) => a - b)).map((n) => <option key={n} value={n}>{n} minutes</option>)}
+              {(EVERY_MINUTES.includes(spec.every) ? EVERY_MINUTES : [...EVERY_MINUTES, spec.every].sort((a, b) => a - b)).map((n) => (
+                <option key={n} value={n}>
+                  {n} minutes
+                </option>
+              ))}
             </select>
           </div>
         )}
@@ -114,9 +141,9 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
           </div>
         )}
         {spec.freq === "weekly" && (
-          <div className="field">
-            <span id="s-days-l">Les jours</span>
-            <div role="group" aria-labelledby="s-days-l" style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+          <fieldset className="bare field">
+            <legend>Les jours</legend>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
               {WEEK.map((d) => (
                 <label key={d.cron} className="field-inline">
                   <input type="checkbox" checked={spec.days.includes(d.cron)} onChange={() => toggleDay(d.cron)} />
@@ -125,12 +152,20 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
               ))}
             </div>
             <p>
-              <button type="button" className="linklike" onClick={() => set({ days: [1, 2, 3, 4, 5] })}>Du lundi au vendredi</button>
+              <button type="button" className="linklike" onClick={() => set({ days: [1, 2, 3, 4, 5] })}>
+                Du lundi au vendredi
+              </button>
               {" · "}
-              <button type="button" className="linklike" onClick={() => set({ days: [1, 2, 3, 4, 5, 6, 0] })}>Tous les jours</button>
+              <button type="button" className="linklike" onClick={() => set({ days: [1, 2, 3, 4, 5, 6, 0] })}>
+                Tous les jours
+              </button>
             </p>
-            {noDay && <p role="alert" className="field-error">Choisissez au moins un jour.</p>}
-          </div>
+            {noDay && (
+              <p role="alert" className="field-error">
+                Choisissez au moins un jour.
+              </p>
+            )}
+          </fieldset>
         )}
         {spec.freq === "monthly" && (
           <div className="field">
@@ -153,10 +188,16 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
         <div className="field">
           <label htmlFor="s-t">Fuseau horaire</label>
           <select id="s-t" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
-            {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+            {zones.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
           </select>
         </div>
-        <p className="hint"><strong>{describe(spec, timezone)}</strong></p>
+        <p className="hint">
+          <strong>{describeSchedule(spec, timezone)}</strong>
+        </p>
         {!noDay && <Upcoming cron={cron} timezone={timezone} />}
       </fieldset>
 
@@ -171,7 +212,11 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
       {workflow !== "" && (
         <fieldset className="field">
           <legend>Valeurs transmises au workflow</legend>
-          {hasInputs && schema ? <SchemaForm schema={schema} values={inputs} onChange={setInputs} errors={errors} /> : <p className="hint">Ce workflow n'attend aucune valeur.</p>}
+          {hasInputs && schema ? (
+            <SchemaForm schema={schema} values={inputs} onChange={setInputs} errors={errors} />
+          ) : (
+            <p className="hint">Ce workflow n'attend aucune valeur.</p>
+          )}
         </fieldset>
       )}
 
@@ -194,11 +239,17 @@ export function ScheduleForm({ workflows, initialWorkflow, error, onSubmit }: { 
         {spec.freq !== "custom" && (
           <p className="hint">
             Expression générée : <code>{cron}</code>{" "}
-            <button type="button" className="linklike" onClick={() => setSpec({ ...spec, freq: "custom", custom: cron })}>La modifier à la main</button>
+            <button type="button" className="linklike" onClick={() => setSpec({ ...spec, freq: "custom", custom: cron })}>
+              La modifier à la main
+            </button>
           </p>
         )}
       </details>
-      {error ? <p role="alert" className="field-error">Erreur : {errorText(error)}</p> : null}
+      {error ? (
+        <p role="alert" className="field-error">
+          Erreur : {errorText(error)}
+        </p>
+      ) : null}
     </form>
   );
 }

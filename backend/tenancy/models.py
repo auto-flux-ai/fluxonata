@@ -79,7 +79,7 @@ def active_environment_kinds() -> tuple[str, ...]:
     trois sont ouverts : mieux vaut un serveur trop permissif qu'un serveur qui n'offre plus rien."""
     if time.monotonic() - _active_cache["at"] < _ACTIVE_TTL:
         return _active_cache["kinds"]
-    kinds = ALL_ENVIRONMENT_KINDS
+    kinds: tuple[str, ...] = ALL_ENVIRONMENT_KINDS
     try:
         row = PlatformOption.objects.filter(key=ACTIVE_ENVIRONMENTS_KEY).values_list("value", flat=True).first()
         if row is not None:

@@ -3,15 +3,38 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PublicationTab } from "./PublicationTab";
 
-const settings = { send: false, receive: false, instance_public_key: "AAAA", targets: [{ id: 1, name: "Production", base_url: "https://prod.example.org", remote_workspace: "ops", token_set: true, enabled: true, last_test_ok: null, last_test_message: "" }] };
+const settings = {
+  send: false,
+  receive: false,
+  instance_public_key: "AAAA",
+  targets: [
+    {
+      id: 1,
+      name: "Production",
+      base_url: "https://prod.example.org",
+      remote_workspace: "ops",
+      token_set: true,
+      enabled: true,
+      last_test_ok: null,
+      last_test_message: "",
+    },
+  ],
+};
 
 function setup() {
   const calls: { url: string; method: string; body?: string }[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
-    return new Response(JSON.stringify(settings), { status: 200, headers: { "Content-Type": "application/json" } });
-  }));
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PublicationTab /></QueryClientProvider>);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
+      return new Response(JSON.stringify(settings), { status: 200, headers: { "Content-Type": "application/json" } });
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PublicationTab />
+    </QueryClientProvider>,
+  );
   return calls;
 }
 

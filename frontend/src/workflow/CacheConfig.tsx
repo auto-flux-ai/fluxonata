@@ -37,8 +37,8 @@ export function CacheConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (pa
       </div>
       <div className="field">
         <HelpTip>
-          Choisissez un workflow qui publie son résultat dans le cache (réglage « Publier le résultat dans le cache ») : l'étape utilise sa clé (en écriture, elle remplace sa valeur), et « Reconstruire »
-          lance ce workflow. Sans choix, indiquez la clé à la main.
+          Choisissez un workflow qui publie son résultat dans le cache (réglage « Publier le résultat dans le cache ») : l'étape utilise sa clé (en écriture,
+          elle remplace sa valeur), et « Reconstruire » lance ce workflow. Sans choix, indiquez la clé à la main.
         </HelpTip>
         <label htmlFor="ca-wf">Cache du workflow</label>
         <select id="ca-wf" value={node.workflow ?? ""} onChange={(e) => onUpdate({ workflow: e.target.value || undefined })}>
@@ -74,10 +74,15 @@ export function CacheConfig({ node, onUpdate }: { node: GraphNode; onUpdate: (pa
       {op === "write" && byWorkflow && (
         <div className="field field-inline">
           <HelpTip>
-            Par défaut, la valeur écrite reprend la durée de vie et le caractère sensible réglés sur le workflow choisi. Une durée saisie ci-dessous la remplace ;
-            décochez pour ne rien reprendre (sans durée : illimitée).
+            Par défaut, la valeur écrite reprend la durée de vie et le caractère sensible réglés sur le workflow choisi. Une durée saisie ci-dessous la remplace
+            ; décochez pour ne rien reprendre (sans durée : illimitée).
           </HelpTip>
-          <input id="ca-inherit" type="checkbox" checked={node.inherit_settings !== false} onChange={(e) => onUpdate({ inherit_settings: e.target.checked ? undefined : false })} />
+          <input
+            id="ca-inherit"
+            type="checkbox"
+            checked={node.inherit_settings !== false}
+            onChange={(e) => onUpdate({ inherit_settings: e.target.checked ? undefined : false })}
+          />
           <label htmlFor="ca-inherit">Reprendre les réglages du workflow (durée de vie, valeur sensible)</label>
         </div>
       )}

@@ -70,7 +70,7 @@ def test_a_step_without_subject_or_body_still_works(ws, world):
 
 
 def test_the_assistant_may_write_the_subject_and_body_of_a_request_within_bounds():
-    from ai.service import _approval_fields
+    from ai.clean_steps import _approval_fields
 
     out = _approval_fields(
         {"title": "Valider", "subject": "Achat", "body": "# Détail\n\n- un", "allow_self_approval": True}

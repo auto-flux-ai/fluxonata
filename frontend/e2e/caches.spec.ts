@@ -76,9 +76,10 @@ test("Cache : le réglage « Publier le résultat » alimente le cache à la fin
   const sections = page.getByRole("navigation", { name: "Sections du workflow" });
   await expect(sections.getByRole("link", { name: "Informations" })).toBeVisible();
   await expect(sections.getByRole("link", { name: "Cache", exact: true })).toHaveCount(0); // onglet visible seulement une fois la publication activée
-  await page.getByRole("tab", { name: "Cache" }).click();
+  await page.getByRole("tab", { name: "Environnement" }).click(); // le réglage de publication dans le cache est dans l'onglet « Environnement »
   await page.getByLabel("Publier le résultat dans le cache (clé)").fill(key);
-  await page.getByLabel("Durée de vie du résultat (secondes, facultatif)").fill("600");
+  await page.getByLabel("Durée de vie du résultat", { exact: true }).selectOption({ label: "Personnalisée (en secondes)…" });
+  await page.getByLabel("Durée de vie du résultat : nombre de secondes").fill("600");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Enregistré." })).toBeVisible();
   await sections.getByRole("link", { name: "Cache", exact: true }).click();

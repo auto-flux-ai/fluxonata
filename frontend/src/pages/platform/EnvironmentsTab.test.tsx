@@ -4,16 +4,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EnvironmentsTab } from "./EnvironmentsTab";
 
 const rows = (active: string[], busy: Record<string, number> = {}) => ({
-  results: ["dev", "test", "prod"].map((k) => ({ kind: k, name: { dev: "Développement", test: "Recette", prod: "Production" }[k], active: active.includes(k), busy_runs: busy[k] ?? 0 })),
+  results: ["dev", "test", "prod"].map((k) => ({
+    kind: k,
+    name: { dev: "Développement", test: "Recette", prod: "Production" }[k],
+    active: active.includes(k),
+    busy_runs: busy[k] ?? 0,
+  })),
 });
 
 function setup(active: string[], busy: Record<string, number> = {}) {
   const calls: { method: string; body?: string }[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
-    calls.push({ method: init?.method ?? "GET", body: init?.body as string | undefined });
-    return new Response(JSON.stringify(rows(active, busy)), { status: 200, headers: { "Content-Type": "application/json" } });
-  }));
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><EnvironmentsTab /></QueryClientProvider>);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? "GET", body: init?.body as string | undefined });
+      return new Response(JSON.stringify(rows(active, busy)), { status: 200, headers: { "Content-Type": "application/json" } });
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <EnvironmentsTab />
+    </QueryClientProvider>,
+  );
   return calls;
 }
 

@@ -39,6 +39,7 @@ test("workflow : imposer un runner et l'étendre aux sous-workflows, relu après
   expect((await call(page, "POST", "/workspaces/demo/workflows/", { slug, name: `Runner ${id}` })).status).toBe(201);
 
   await page.goto(`/workflows/${slug}/summary`);
+  await page.getByRole("tab", { name: "Environnement" }).click(); // le runner imposé est réglé dans l'onglet « Environnement » des réglages
   const select = page.getByLabel("Runner imposé");
   await expect(select.getByRole("option", { name: new RegExp(`^${runner} — partagé`) })).toHaveCount(1);
   await expect(page.getByLabel("Imposer ce runner aux sous-workflows")).toBeDisabled();
@@ -52,6 +53,7 @@ test("workflow : imposer un runner et l'étendre aux sous-workflows, relu après
   expect(saved.runner_name).toBe(runner);
   expect(saved.runner_force_children).toBe(true);
   await page.reload();
+  await page.getByRole("tab", { name: "Environnement" }).click();
   await expect(page.getByLabel("Runner imposé")).toHaveValue(made.data.id);
   await expect(page.getByLabel("Imposer ce runner aux sous-workflows")).toBeChecked();
 

@@ -8,7 +8,11 @@ test("plate-forme : coffre externe — réglages, guide de mise en place, test e
   await goNav(page, "Plate-forme");
   await page.getByRole("tab", { name: "Coffre externe" }).click();
   await expect(page.getByRole("heading", { name: "Connexion à Vault" })).toBeVisible();
-  await page.locator("#vt-on").evaluate((e) => e.scrollIntoView({ block: "center" })); // à 720 px de haut, l'interrupteur touche le bas de la fenêtre, sous la barre d'enregistrement collée (scrollIntoViewIfNeeded le laisse là) : on le centre, comme le ferait la personne
+  // Le contrôle d'accessibilité lit la page telle qu'elle est affichée : une barre collée (en-tête, barre d'enregistrement) peut recouvrir le bord
+  // d'un bouton selon le défilement, et la longueur de la page dépend des espaces créés par les autres scénarios (constaté : « partiellement
+  // masqué », 11 px visibles). On donne donc à la fenêtre la hauteur de la page entière : plus rien n'est au bord, le résultat ne dépend plus du défilement.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: Math.min(Math.max(height, 720), 12_000) });
   await expectNoA11yViolations(page);
 
   await page.getByRole("button", { name: "Guide de mise en place" }).click();
@@ -45,8 +49,14 @@ test("plate-forme : coffre externe — réglages, guide de mise en place, test e
   await expect(page.getByText("secret/e2e/*")).toBeVisible();
   // état propre : on retire le motif de test
   await page.getByRole("button", { name: /Modifier les accès de l'espace Espace démo/ }).click();
-  await page.getByRole("dialog", { name: /Accès au coffre/ }).getByRole("button", { name: "Retirer le motif 1" }).click();
-  await page.getByRole("dialog", { name: /Accès au coffre/ }).getByRole("button", { name: "Enregistrer les accès" }).click();
+  await page
+    .getByRole("dialog", { name: /Accès au coffre/ })
+    .getByRole("button", { name: "Retirer le motif 1" })
+    .click();
+  await page
+    .getByRole("dialog", { name: /Accès au coffre/ })
+    .getByRole("button", { name: "Enregistrer les accès" })
+    .click();
   await expect(page.getByText("secret/e2e/*")).toHaveCount(0);
 });
 
@@ -75,7 +85,10 @@ test("administration : secrets — choix du coffre, création, remplacement et s
   expect(await page.content()).not.toContain("valeur-e2e-secrete"); // la valeur n'est jamais relue
   await row.getByRole("button", { name: `Remplacer la valeur du secret ${name}` }).click();
   await page.getByLabel("Nouvelle valeur").fill("autre-valeur-e2e");
-  await page.getByRole("dialog", { name: /Remplacer/ }).getByRole("button", { name: "Remplacer", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: /Remplacer/ })
+    .getByRole("button", { name: "Remplacer", exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await row.getByRole("button", { name: `Supprimer le secret ${name}` }).click();
   await page.getByRole("dialog", { name: "Supprimer ce secret ?" }).getByRole("button", { name: "Supprimer le secret" }).click();

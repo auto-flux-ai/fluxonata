@@ -16,8 +16,10 @@ from tenancy.models import Environment
 from tenancy.permissions import EDIT, RUN, VIEW, get_workspace
 
 from . import access, cache_spec
+from .issues import issue
 from .models import Favorite, Workflow
-from .validation import MAX_SCRIPT, _validate_script, issue
+from .validate_script import _validate_script
+from .validation_data import MAX_SCRIPT
 
 
 def _wf(user, ws, slug, perm=VIEW) -> Workflow:

@@ -1,9 +1,9 @@
-import { describe as suite, expect, it } from "vitest";
-import { DEFAULT_SPEC, describe, fromCron, type Spec, toCron } from "./scheduleSpec";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SPEC, describeSchedule, fromCron, type Spec, toCron } from "./scheduleSpec";
 
 const spec = (p: Partial<Spec>): Spec => ({ ...DEFAULT_SPEC, ...p });
 
-suite("fréquence en clair ⇄ cron", () => {
+describe("fréquence en clair ⇄ cron", () => {
   it("écrit l'expression de chaque fréquence", () => {
     expect(toCron(spec({ freq: "daily", time: "08:00" }))).toBe("0 8 * * *");
     expect(toCron(spec({ freq: "daily", time: "17:45" }))).toBe("45 17 * * *");
@@ -41,17 +41,19 @@ suite("fréquence en clair ⇄ cron", () => {
   });
 });
 
-suite("phrase en français", () => {
+describe("phrase en français", () => {
   it("dit ce qui va se passer", () => {
-    expect(describe(spec({ freq: "daily" }), "Europe/Paris")).toBe("Lancé tous les jours à 08:00 (heure : Europe/Paris).");
-    expect(describe(spec({ freq: "weekly", days: [1, 2, 3, 4, 5], time: "09:00" }), "UTC")).toBe("Lancé du lundi au vendredi à 09:00 (heure : UTC).");
-    expect(describe(spec({ freq: "weekly", days: [1, 3, 5], time: "09:00" }), "UTC")).toBe("Lancé le lundi, mercredi et vendredi à 09:00 (heure : UTC).");
-    expect(describe(spec({ freq: "monthly", monthDay: 1, time: "06:30" }), "UTC")).toBe("Lancé le 1er de chaque mois à 06:30 (heure : UTC).");
-    expect(describe(spec({ freq: "minutes", every: 5 }), "")).toBe("Lancé toutes les 5 minutes.");
+    expect(describeSchedule(spec({ freq: "daily" }), "Europe/Paris")).toBe("Lancé tous les jours à 08:00 (heure : Europe/Paris).");
+    expect(describeSchedule(spec({ freq: "weekly", days: [1, 2, 3, 4, 5], time: "09:00" }), "UTC")).toBe("Lancé du lundi au vendredi à 09:00 (heure : UTC).");
+    expect(describeSchedule(spec({ freq: "weekly", days: [1, 3, 5], time: "09:00" }), "UTC")).toBe(
+      "Lancé le lundi, mercredi et vendredi à 09:00 (heure : UTC).",
+    );
+    expect(describeSchedule(spec({ freq: "monthly", monthDay: 1, time: "06:30" }), "UTC")).toBe("Lancé le 1er de chaque mois à 06:30 (heure : UTC).");
+    expect(describeSchedule(spec({ freq: "minutes", every: 5 }), "")).toBe("Lancé toutes les 5 minutes.");
   });
 
   it("prévient pour les jours qui n'existent pas tous les mois et pour l'absence de jour", () => {
-    expect(describe(spec({ freq: "monthly", monthDay: 31, time: "06:30" }), "UTC")).toContain("Les mois plus courts sont sautés.");
-    expect(describe(spec({ freq: "weekly", days: [] }), "UTC")).toBe("Choisissez au moins un jour de la semaine.");
+    expect(describeSchedule(spec({ freq: "monthly", monthDay: 31, time: "06:30" }), "UTC")).toContain("Les mois plus courts sont sautés.");
+    expect(describeSchedule(spec({ freq: "weekly", days: [] }), "UTC")).toBe("Choisissez au moins un jour de la semaine.");
   });
 });

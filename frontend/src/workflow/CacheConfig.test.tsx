@@ -4,7 +4,14 @@ import { CacheConfig } from "./CacheConfig";
 import type { GraphNode } from "./types";
 
 vi.mock("../lib", () => ({
-  useWsQuery: () => ({ data: { results: [{ slug: "inventaire", name: "Inventaire", cache_key: "inv-serveurs" }, { slug: "autre", name: "Autre", cache_key: "" }] } }),
+  useWsQuery: () => ({
+    data: {
+      results: [
+        { slug: "inventaire", name: "Inventaire", cache_key: "inv-serveurs" },
+        { slug: "autre", name: "Autre", cache_key: "" },
+      ],
+    },
+  }),
 }));
 
 const base: GraphNode = { id: "c", type: "cache", name: "Cache", operation: "read", key: "inv" };

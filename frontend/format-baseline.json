@@ -30,7 +30,6 @@
   "e2e/sharing-git.spec.ts",
   "e2e/users.spec.ts",
   "e2e/ux-metrics.spec.ts",
-  "e2e/vault.spec.ts",
   "e2e/workflows.spec.ts",
   "src/App.tsx",
   "src/api.ts",

@@ -4,6 +4,25 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Mise a jour**
+
+- Typage : deux erreurs mypy corrigees (environnements actifs, message d'erreur du serveur cible)
+- Complexite : publication (closure) et rendu d'une operation d'integration (render) decoupes en petites fonctions, comportement inchange ; baseline reverrouillee (57 -> 56)
+- Planifications : choix des jours dans un fieldset (accessibilite) et describe() renomme describeSchedule (collision avec le describe des tests) ; linter frontend propre
+- Frontend : mise en forme (Biome, biome.format.json) des fichiers ajoutes ou modifies par les chantiers publication, environnements, planifications et schema
+- Tests frontend : scrollIntoView absent de jsdom comble dans l'initialisation (exception non interceptee apres la fin d'un test)
+- Assistant IA : ai/service.py allege de 534 lignes (resume des modifications dans ai/changes.py, nettoyage des etapes et scripts dans ai/clean_steps.py, champs des etapes dans ai/step_keys.py) ; comportement inchange, noms reexportes
+- Validation : workflows/validation.py allege de 430 lignes (constantes dans validation_data.py, format d'un probleme dans issues.py, etape script dans validate_script.py) ; comportement inchange
+- Validation : validateurs des etapes de service (SMTP, SFTP, SSH, annuaire, coffre, flux, agent, SQL) dans validate_services.py ; validation.py passe de 2520 a 1881 lignes, comportement inchange
+- Complexite : baseline suivant _validate_agent dans son nouveau fichier
+- Test du laboratoire Ansible : attendre le fil de l'agent avant le demontage (interblocage PostgreSQL intermittent au vidage de la base)
+- E2E : trois scenarios remis d'aplomb avec l'interface (reglages runner et cache dans l'onglet Environnement, duree de vie du cache en liste, lien « Voir l'execution » vers /runs)
+- E2E : les trois environnements sont ouverts le temps de la suite (setup global), le reglage de la pile est remis ensuite
+- E2E coffre externe : le controle d'accessibilite lit la page entiere (fenetre a la hauteur de la page) pour ne plus dependre du defilement ni de la longueur de la liste des espaces
+- Mise en forme frontend : baseline reverrouillee (276 -> 275 fichiers non conformes)
+
+## Modifications
+
 **Mise à jour**
 
 - Workflows : deux connexions entre les memes etapes refusees par le validateur, et liens superposes visibles dans le schema

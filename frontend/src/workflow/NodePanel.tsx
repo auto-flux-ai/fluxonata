@@ -322,8 +322,8 @@ export function NodePanel(p: Props) {
         <div className="field">
           <HelpTip>
             Opérateurs : + - * / % == != &lt; &lt;= &gt; &gt;= and or not in contains. Fonctions : len, lower, upper, trim, str, number, round, abs, min, max,
-            sum, join, split, replace, starts_with, ends_with, first, last, keys, pluck(liste ou objet, "a.b"), unique, sort, date_add, date_diff, date_format, default(valeur, repli).
-            Racines : inputs, vars, steps, run.
+            sum, join, split, replace, starts_with, ends_with, first, last, keys, pluck(liste ou objet, "a.b"), unique, sort, date_add, date_diff, date_format,
+            default(valeur, repli). Racines : inputs, vars, steps, run.
           </HelpTip>
           <label htmlFor="expr">Condition</label>
           <input
@@ -404,8 +404,8 @@ export function NodePanel(p: Props) {
           <p className="help-row">
             <HelpTip caption="À savoir">
               Opérateurs : + - * / % == != &lt; &lt;= &gt; &gt;= and or not in contains. Fonctions : len, lower, upper, trim, str, number, round, abs, min, max,
-              sum, join, split, replace, starts_with, ends_with, first, last, keys, pluck(liste ou objet, "a.b"), unique, sort, date_add, date_diff, date_format, default(valeur, repli).
-              Racines : inputs, vars, steps, run.
+              sum, join, split, replace, starts_with, ends_with, first, last, keys, pluck(liste ou objet, "a.b"), unique, sort, date_add, date_diff,
+              date_format, default(valeur, repli). Racines : inputs, vars, steps, run.
             </HelpTip>
           </p>
         </div>

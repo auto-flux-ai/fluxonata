@@ -7,7 +7,11 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { local: ["03
 vi.mock("../../context", () => ({ useApp: () => ({ workspace: { slug: "demo" } }) }));
 
 const wf = (slug: string, name: string, props: Record<string, unknown> = {}): WorkflowSummary =>
-  ({ slug, name, latest_version: { version: "1.0.0", created_at: "", changelog: "", input_schema: { type: "object", properties: props, required: [] } } }) as unknown as WorkflowSummary;
+  ({
+    slug,
+    name,
+    latest_version: { version: "1.0.0", created_at: "", changelog: "", input_schema: { type: "object", properties: props, required: [] } },
+  }) as unknown as WorkflowSummary;
 const workflows = [wf("rapport", "Rapport du matin"), wf("alerte", "Alerte", { site: { type: "string", title: "Site" } })];
 
 describe("Nouvelle planification", () => {
@@ -28,7 +32,9 @@ describe("Nouvelle planification", () => {
     fireEvent.change(screen.getByLabelText("À"), { target: { value: "09:30" } });
     expect(screen.getByText(/Lancé du lundi au vendredi à 09:30/)).toBeTruthy();
     fireEvent.submit(document.getElementById("sched-form") as HTMLFormElement);
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ workflow: "rapport", cron: "30 9 * * 1,2,3,4,5", timezone: "Europe/Paris", environment: "test", inputs: {} }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ workflow: "rapport", cron: "30 9 * * 1,2,3,4,5", timezone: "Europe/Paris", environment: "test", inputs: {} }),
+    );
   });
 
   it("refuse une fréquence « certains jours » sans aucun jour", () => {
