@@ -15,7 +15,7 @@ from core.tags import clean_tags
 from tenancy.permissions import EDIT, PUBLISH, VIEW, get_workspace
 
 from . import access
-from .mcp_design_write import guard_ansible
+from .ansible_guard import guard_ansible
 from .models import Workflow, WorkflowVersion, empty_graph
 from .validation import pin_graph, validate
 

@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Architecture : suppression d'un cycle d'imports differes**
+
+- Architecture : guard_ansible dans un module sans dependance (supprime le cycle d'imports differes introduit par PUT draft)
+
+## Modifications
+
 **Securite : sous-workflows gouvernes, jeton limite d'environnement, cle d'idempotence bornee, proprietaire actif des declencheurs**
 
 - Securite : sous-runs gouvernes, jeton limite d'environnement sur l'execution directe, cle d'idempotence bornee, proprietaire actif des declencheurs
