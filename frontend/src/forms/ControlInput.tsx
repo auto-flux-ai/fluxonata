@@ -267,7 +267,7 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   const auto = useRef<Record<string, string | undefined>>({});
   const fillSlots = useEffectEvent(() => {
     if (!spec || disabled || Object.keys(given).length === 0) return;
-    const next = fillValue(spec, itemsOf(field), value, given, auto.current);
+    const next = fillValue(spec, itemsOf(field), value, given, auto.current, Math.max(spec.min ?? 0, field.required ? 1 : 0));
     auto.current = Object.fromEntries(Object.entries(given).map(([k, g]) => [k, g.value]));
     if (next !== value) setValue(next);
   });

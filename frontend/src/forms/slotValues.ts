@@ -38,7 +38,7 @@ export function fillRow(row: Row, parts: FormField[], given: Given, auto: Record
 }
 
 /** The whole value of a control, every line and every opened option filled. The same value comes back when nothing changes. */
-export function fillValue(spec: ControlSpec, items: ControlItem[], value: unknown, given: Given, auto: Record<string, string | undefined>): unknown {
+export function fillValue(spec: ControlSpec, items: ControlItem[], value: unknown, given: Given, auto: Record<string, string | undefined>, floor = 0): unknown {
   const parts = (item?: ControlItem) => valueParts({ ...spec, parts: detailsOf(spec, item), items: [] });
   if (spec.mode === "group") {
     const row = asRow(value);
@@ -46,9 +46,12 @@ export function fillValue(spec: ControlSpec, items: ControlItem[], value: unknow
     return next === row ? value : next;
   }
   if (spec.mode === "repeat") {
-    if (!Array.isArray(value)) return value;
-    const rows = value.map((r) => fillRow(asRow(r), parts(), given, auto));
-    return rows.every((r, i) => r === asRow(value[i]) || r === value[i]) ? value : rows;
+    // les lignes minimales sont affichées avant d'être stockées : elles reçoivent aussi les valeurs (sinon rien ne les remplit avant une saisie)
+    const have = Array.isArray(value) ? value : [];
+    const lines = have.length < floor ? [...have, ...Array.from({ length: floor - have.length }, () => ({}))] : have;
+    if (!Array.isArray(value) && lines.length === 0) return value;
+    const rows = lines.map((r) => fillRow(asRow(r), parts(), given, auto));
+    return rows.every((r, i) => r === lines[i] || r === asRow(lines[i])) ? value : rows;
   }
   if (spec.mode === "choice") {
     if (value === null || typeof value !== "object") return value;

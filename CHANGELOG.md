@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Controles personnalises : les lignes minimales d'un controle en lignes repetees recoivent aussi les valeurs d'emplacement**
+
+- Controles personnalises : les lignes minimales d'un controle en lignes repetees recoivent aussi les valeurs d'emplacement avant toute saisie
+
+## Modifications
+
 **Controles personnalises : emplacements qui donnent une valeur, liaison a un champ du formulaire ou a un appel, verrou**
 
 - Controles personnalises : emplacements qui donnent une valeur, liaison a un champ du formulaire ou a un appel, verrou, fenetre Lier les emplacements
