@@ -1,5 +1,5 @@
 import { DefinitionForm } from "./DefinitionForm";
-import { useCallback, useEffect, useRef, useState, type ReactNode, useEffectEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, useEffectEvent } from "react";
 import type { LookupFn } from "./DefinitionForm";
 import { DualList } from "./DualList";
 import { OptionPicker } from "./OptionPicker";
@@ -49,7 +49,7 @@ type SlotState = { items: ControlItem[]; loading: boolean; error: string; waitin
 /** The options of every slot of a control: the form field plugs a reading of a service into each (its own connection), the server asks them
  * one by one for the worker. A slot waits for the fields its path reads; a failing slot is empty with a message and never blocks the others. */
 function useSlots(key: string, sources: Record<string, DataSource> | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean) {
-  const names = Object.keys(sources ?? {});
+  const names = Object.keys(sources ?? {}).filter((n) => !(sources?.[n]?.params ?? []).includes("q")); // un emplacement « avec q » se charge à la frappe (voir `searchLookup`)
   const signature = JSON.stringify(names.map((n) => [n, paramsOf(sources?.[n]?.params, values), waitingFor(sources?.[n], values)]));
   const [state, setState] = useState<Record<string, SlotState>>({});
   useEffect(() => {
@@ -113,9 +113,29 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   const service = useServiceItems(field.key, field.source, values, lookup, allow.options);
   const prefill = usePrefill(field.key, field.prefill, values, lookup, allow.prefill, value, setValue, touched);
   const slots = useSlots(field.key, field.sources, values, lookup, allow.options);
+  // Un emplacement dont la lecture prend `q` : le sous-champ « liste avec recherche » interroge le serveur à la frappe (comme une liste de
+  // premier niveau). Son `source` (mémorisé : il ne change que si la lecture ou les champs qu'elle lit changent) ne déclare que `q` ; les
+  // autres paramètres sont pris dans le formulaire au moment de l'appel, par `searchLookup`.
+  const searchSources = field.sources;
+  const readNow = useRef({ field, values, lookup });
+  readNow.current = { field, values, lookup };
+  const searchKey = JSON.stringify(Object.entries(searchSources ?? {}).filter(([, s]) => (s.params ?? []).includes("q")).map(([n, s]) => [n, s, paramsOf(s.params, values)]));
+  const searched = useMemo(() => Object.fromEntries((JSON.parse(searchKey) as [string, DataSource][]).map(([n, s]) => [n, { ...s, params: ["q"] }])), [searchKey]);
+  const searchLookup = useCallback<LookupFn>((partKey, params, kind = "options") => {
+    const { field: f, values: v, lookup: ask } = readNow.current;
+    const parts = [...(f.control?.spec.parts ?? []), ...(f.control?.spec.items ?? []).flatMap((o) => o.parts ?? [])];
+    const slot = parts.find((p) => p.key === partKey)?.options_from;
+    const src = slot ? f.sources?.[slot] : undefined;
+    if (!ask || !slot || !src || kind !== "options" || waitingFor(src, v).length > 0) return Promise.resolve([]); // un champ lu par le chemin manque : rien n'est demandé
+    return ask(f.key, { ...paramsOf(src.params, v), q: params.q ?? "" }, "options", slot);
+  }, []);
   if (!spec) return <p className="hint">Contrôle inconnu.</p>;
-  /** the sub-fields plugged into a slot get that slot's options (none until the service answered) */
-  const plug = (parts: FormField[]): FormField[] => parts.map((p) => (p.options_from ? { ...p, options: slots[p.options_from]?.items ?? [] } : p));
+  /** the sub-fields plugged into a slot get that slot's options: loaded at once (none until the service answered), or searched while typing */
+  const plug = (parts: FormField[]): FormField[] => parts.map((p) => {
+    if (!p.options_from) return p;
+    const search = searched[p.options_from];
+    return search ? { ...p, type: "combobox", source: search } : { ...p, options: slots[p.options_from]?.items ?? [] };
+  });
   const fixed = itemsOf(field);
   const allItems: ControlItem[] = regroup([...fixed, ...service.items.filter((o) => !fixed.some((f) => f.value === o.value))]);
   const status = (
@@ -129,6 +149,8 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
       {Object.entries(field.sources ?? {}).map(([name, src]) => {
         const label = spec.slots?.[name]?.label || name;
         const st = slots[name];
+        const waits = waitingFor(src, values);
+        if (lookup && (src.params ?? []).includes("q")) return waits.length > 0 ? <p key={name} className="hint" role="status">« {label} » : la recherche sera possible quand « {waits.join(", ")} » sera renseigné.</p> : null;
         if (!lookup) return <p key={name} className="hint">« {label} » : options lues depuis « {src.connection || src.connection_from} » dans le formulaire publié.</p>;
         if (!st) return null;
         if (st.waiting.length > 0) return <p key={name} className="hint" role="status">« {label} » : les options apparaîtront quand « {st.waiting.join(", ")} » sera renseigné.</p>;
@@ -140,7 +162,7 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   const render = (): ReactNode => {
   const formOf = (parts: FormField[], row: Row, set: (r: Row) => void, key: string, inline?: boolean) => {
       const d = rowDefinition(plug(parts));
-      return <DefinitionForm definition={d} values={row} onChange={set} errors={error ? validateDefinition(d, row) : {}} disabled={disabled} idPrefix={`${id}-${key}-`} inline={inline} />;
+      return <DefinitionForm definition={d} values={row} onChange={set} errors={error ? validateDefinition(d, row) : {}} disabled={disabled} idPrefix={`${id}-${key}-`} inline={inline} lookup={lookup ? searchLookup : undefined} />;
     };
     const form = (row: Row, set: (r: Row) => void, key: string) => formOf(spec.parts ?? [], row, set, key);
 

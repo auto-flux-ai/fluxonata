@@ -76,6 +76,9 @@ def _row(c) -> dict:
         "tags": c.tags,
         "mode": spec.get("mode"),
         "parts": len(spec.get("parts", [])),
+        **(
+            {"slots": sorted(spec["slots"])} if spec.get("slots") else {}
+        ),  # emplacements de source : le formulaire doit relier chacun (`sources`)
         "published_version": latest.version if latest else None,
         "status": "publié" if latest else "brouillon (non publié : une personne doit le publier)",
     }
@@ -311,6 +314,26 @@ def _below(section: dict) -> dict:
     return {"layout": {"row": max(rows, default=0) + 1, "col": 1, "span": formengine.GRID_COLUMNS}}
 
 
+def _need_sources(spec: dict, extra: dict) -> None:
+    """A control with slots is useless until the form plugs a reading of a service into each one: say exactly what to send."""
+    slots = sorted((spec or {}).get("slots") or {})
+    given = extra.get("sources")
+    plugged: dict = given if isinstance(given, dict) else {}
+    missing = [n for n in slots if n not in plugged]
+    if missing:
+        raise serializers.ValidationError(
+            {
+                "field": f"Ce contrôle déclare des emplacements ({', '.join(slots)}) : passez `field: {{sources: {{"
+                + ", ".join(
+                    f'"{n}": {{connection, path, items_path?, value_path?, label_path?, params?}}' for n in missing
+                )
+                + "}}}` — une lecture par emplacement, chacune avec SA connexion (liste manquante : "
+                + ", ".join(missing)
+                + "). Un emplacement dont la lecture contient `q` doit être branché sur des sous-champs « combobox ». Voir `examples.form_control_slots`."
+            }
+        )
+
+
 def add_control_to_form(request, ws, args):
     """Ajoute un contrôle de la bibliothèque à la fin d'une section d'un formulaire (brouillon). Publié : copie de sa DERNIÈRE version. Non publié :
     copie de son brouillon, version « 0.0.0 ». Le formulaire est revalidé en entier avant d'être enregistré."""
@@ -332,6 +355,7 @@ def add_control_to_form(request, ws, args):
     latest = control.latest_version()
     spec, version = (latest.spec, latest.version) if latest else (control.draft_spec or {}, DRAFT_VERSION)
     name, icon = (latest.name, latest.icon) if latest else (control.name, control.icon)
+    _need_sources(spec, extra)
     with transaction.atomic():
         form = Form.objects.select_for_update().filter(workspace=ws, slug=d["form"]).first()
         if form is None:

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { TagInput } from "../../components/Tags";
 import { CONTROL_ICONS, MAX_ITEMS, MAX_ROWS, MODES, producesOf, type ControlDisplay, type ControlItem, type ControlSpec } from "../../forms/controls";
 import { DefinitionEditor } from "../../forms/DefinitionEditor";
-import { FormIcon, IconLabel, type FormIconName } from "../../forms/FormIcon";
+import { FormIcon, IconButton, IconLabel, type FormIconName } from "../../forms/FormIcon";
 import { isBlock, type FormDefinition, type FormField } from "../../forms/types";
 import "./designer.css";
 import { Card, ChoiceCards, Num, Panel, Switch } from "./DesignerUi";
@@ -10,21 +10,9 @@ import { DocsPanel } from "./DocsPanel";
 import { OptionsEditor } from "./OptionsDesigner";
 import { TableDesigner } from "./TableDesigner";
 
-/** « nom | libellé », une ligne par emplacement : noms en minuscules (lettres, chiffres, _), dix au plus ; vide : aucun emplacement. */
-const slotsFromText = (text: string): Record<string, { label?: string }> | undefined => {
-  const out: Record<string, { label?: string }> = {};
-  for (const line of text.split("\n")) {
-    const at = line.indexOf("|");
-    const name = (at < 0 ? line : line.slice(0, at)).trim();
-    const label = at < 0 ? "" : line.slice(at + 1).trim();
-    if (/^[a-z][a-z0-9_]{0,31}$/.test(name) && Object.keys(out).length < 10) out[name] = label ? { label } : {};
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-};
-
 export type Cfg = Omit<ControlSpec, "parts">;
 export interface Meta { name: string; description: string; icon: string; folder: string; tags: string[] }
-type Section = "general" | "docs" | "options" | "rows" | "fields";
+type Section = "general" | "docs" | "options" | "rows" | "fields" | "slots";
 
 const WIDE = "(min-width: 1560px)";
 const SIDE_KEY = "fluxonata.control.docs-side";
@@ -47,6 +35,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
   const listy = cfg.mode === "items" || cfg.mode === "choice";
   const [section, setSection] = useState<Section>("general");
   const [advanced, setAdvanced] = useState(false);
+  const [newSlot, setNewSlot] = useState("");
   const wide = useWide();
   const [sideOn, setSideOn] = useState(savedSide);
   const toggleSide = () => { const next = !sideOn; setSideOn(next); try { window.localStorage.setItem(SIDE_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ } };
@@ -54,6 +43,10 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
   const patch = (p: Partial<Cfg>) => { const next = { ...cfg, ...p } as Record<string, unknown>; for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k]; onCfg(next as unknown as Cfg); };
   const produced = { object: "un objet", array: "une liste", string: "un texte (ou un objet si des options ont des détails)" }[producesOf({ ...cfg, parts })];
   const kind = MODES.find((m) => m.id === cfg.mode);
+  const slots = cfg.slots ?? {};
+  const slotName = newSlot.trim();
+  const slotNameOk = /^[a-z][a-z0-9_]{0,31}$/.test(slotName) && !(slotName in slots) && Object.keys(slots).length < 10;
+  const setSlots = (next: Record<string, { label?: string }>) => patch({ slots: Object.keys(next).length > 0 ? next : undefined });
   const items: ControlItem[] = cfg.items ?? [];
   // the dual list holds no details per option (the value is a plain list of the chosen values)
   const dualOk = cfg.mode === "items" && (cfg.display === "dual" || ![...parts, ...items.flatMap((i) => i.parts ?? [])].some((p) => !isBlock(p.type)));
@@ -62,6 +55,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
   const model = { id: "fields" as const, icon: "design" as const, label: listy ? "Modèle d'une option" : table ? "Colonnes" : "Champs", count: parts.filter((p) => !isBlock(p.type)).length };
   const nav: { id: Section; icon: FormIconName; label: string; count?: number }[] = [
     { id: "general", icon: "info", label: "Général" },
+    { id: "slots", icon: "link", label: "Emplacements", count: Object.keys(slots).length || undefined },
     ...(listy ? [model, { id: "options" as const, icon: "list2" as const, label: "Options", count: items.length }] : []),
     ...(cfg.mode === "repeat" ? [{ id: "rows" as const, icon: "repeat" as const, label: "Lignes" }] : []),
     ...(listy ? [] : [model]),
@@ -113,6 +107,59 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
             </Panel>
           )}
 
+          {current === "slots" && (
+            <Panel icon="link" title="Emplacements" subtitle="Des places nommées où chaque formulaire qui utilise ce contrôle branche sa propre lecture d'un service. Le contrôle ne contient aucun appel.">
+              <Card icon="wand" title="Comment ça marche" help="Le contrôle reste réutilisable : il dit seulement « ici, le formulaire me fournira des options ». Chaque formulaire choisit ensuite la connexion et le chemin de chaque emplacement (une connexion par emplacement : un service différent pour chacun).">
+                <ol className="cd-steps">
+                  <li><strong>Déclarez</strong> un emplacement ci-dessous (par exemple <code>reseau</code>).</li>
+                  <li>Dans <strong>Champs</strong>, un sous-champ liste déroulante, boutons radio ou liste avec recherche choisit « Origine des options » : cet emplacement.</li>
+                  <li>Dans le <strong>formulaire</strong>, « Gérer les données d'un service » relie l'emplacement à un service.</li>
+                </ol>
+              </Card>
+              <Card icon="link" title={`Emplacements du contrôle${Object.keys(slots).length > 0 ? ` (${Object.keys(slots).length}/10)` : ""}`}>
+                {Object.keys(slots).length === 0 ? (
+                  <div className="cd-slot-empty">
+                    <FormIcon name="link" size={26} />
+                    <strong>Aucun emplacement</strong>
+                    <span>Ajoutez-en pour alimenter les listes d'un sous-champ par un service (par exemple <code>reseau</code>, <code>datastore</code>).</span>
+                  </div>
+                ) : (
+                  <ul className="cd-slots">
+                    {Object.entries(slots).map(([n, sl]) => {
+                      const users = parts.filter((f) => f.options_from === n).map((f) => f.label || f.key);
+                      return (
+                        <li className="cd-slot" key={n}>
+                          <code className="cd-slot-name">{n}</code>
+                          <div className="field">
+                            <label htmlFor={`cs-slot-${n}`}>Libellé montré au concepteur du formulaire</label>
+                            <input id={`cs-slot-${n}`} value={sl.label ?? ""} maxLength={120} disabled={!edit} placeholder={n} onChange={(e) => setSlots({ ...slots, [n]: e.target.value ? { label: e.target.value } : {} })} />
+                          </div>
+                          <IconButton icon="trash" danger label={`Retirer l'emplacement ${n}`} disabled={!edit} onClick={() => setSlots(Object.fromEntries(Object.entries(slots).filter(([k]) => k !== n)))} />
+                          <p className={`cd-slot-use${users.length === 0 ? " warn" : ""}`}>
+                            <FormIcon name={users.length === 0 ? "warn" : "check"} size={14} />
+                            {users.length === 0 ? "Aucun sous-champ ne l'utilise encore : choisissez-le dans « Origine des options » d'un champ." : `Utilisé par : ${users.join(", ")}`}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {edit && (
+                  <div className="cd-slot-add">
+                    <div className="field">
+                      <label htmlFor="cs-slot-new">Nouvel emplacement</label>
+                      <input id="cs-slot-new" value={newSlot} maxLength={32} placeholder="reseau" aria-describedby="cs-slot-hint" onChange={(e) => setNewSlot(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && slotNameOk) { e.preventDefault(); setSlots({ ...slots, [slotName]: {} }); setNewSlot(""); } }} />
+                    </div>
+                    <button type="button" className="primary" disabled={!slotNameOk} onClick={() => { setSlots({ ...slots, [slotName]: {} }); setNewSlot(""); }}><IconLabel icon="plus">Ajouter</IconLabel></button>
+                  </div>
+                )}
+                {edit && (slotName !== "" && !slotNameOk
+                  ? <p id="cs-slot-hint" className="field-error" role="alert">Nom invalide, déjà pris ou limite atteinte.</p>
+                  : <p id="cs-slot-hint" className="hint">Minuscules, chiffres et _ ; 32 caractères au plus ; 10 emplacements au plus. Le nom ne change plus ensuite (les champs s'y relient par ce nom).</p>)}
+              </Card>
+            </Panel>
+          )}
+
           {current === "docs" && (
             <Panel icon="braces" title="Documentation" subtitle="Générée depuis le contrôle tel qu'il est conçu : elle suit chaque modification, sans rien à saisir.">
               <DocsPanel spec={{ ...cfg, parts } as ControlSpec} />
@@ -145,12 +192,6 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
                     </div>
                   )}
                   {cfg.mode === "items" && <Switch id="cs-ed" checked={Boolean(cfg.items_editable)} onChange={(v) => patch({ items_editable: v ? true : undefined, ...(v ? { dynamic: undefined } : {}) })} label="Liste modifiable par le formulaire" help="Le concepteur du formulaire qui utilise ce contrôle peut changer la liste d'options (les options fixes servent alors de valeurs par défaut)." />}
-                  <div className="field">
-                    <label htmlFor="cs-slots">Emplacements de source (un par ligne : nom | libellé)</label>
-                    <textarea id="cs-slots" rows={3} disabled={!edit} defaultValue={Object.entries(cfg.slots ?? {}).map(([n, s]) => (s.label ? `${n} | ${s.label}` : n)).join("\n")} placeholder={"reseau | Réseau\ndatastore | Datastore"}
-                      onChange={(e) => patch({ slots: slotsFromText(e.target.value) })} />
-                    <p className="hint">Des listes dont le formulaire fournit les options : un sous-champ s'y relie (« Origine des options »), et chaque formulaire relie chaque emplacement à son propre service, par sa propre connexion. Le contrôle ne porte aucun appel.</p>
-                  </div>
                   <Switch id="cs-dyn" checked={Boolean(cfg.dynamic)} onChange={(v) => patch({ dynamic: v ? true : undefined, ...(v ? { items_editable: undefined } : {}) })} label="Options fournies par le formulaire" help="Le contrôle ne porte aucun appel d'API : chaque formulaire qui l'utilise peut lire son propre service pour fournir les options (réglages du champ, « Données depuis un service »)." />
                 </Card>
               </div>

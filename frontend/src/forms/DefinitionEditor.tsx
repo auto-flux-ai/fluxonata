@@ -146,7 +146,8 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
       const free = inputs.find((i) => !used.has(i.name));
       const key = free?.name ?? freeKey("champ_", used.size + 1);
       const label = FIELD_TYPES.find((t) => t.type === type)?.label ?? key;
-      f = { key, label: free ? free.name : label, type, ...(type === "select" || type === "radio" || type === "combobox" || type === "checkbox_list" ? { options: [{ value: "option-1", label: "Option 1" }] } : {}), ...(type === "datagrid" ? { columns: [{ key: "colonne1", label: "Colonne 1", type: "text" as const }] } : {}) };
+      const searchSlot = control && type === "combobox" ? Object.keys(slots ?? {})[0] : undefined; // dans un contrôle : reliée à un emplacement, sans options fixes
+      f = { key, label: free ? free.name : label, type, ...(searchSlot ? { options_from: searchSlot } : type === "select" || type === "radio" || type === "combobox" || type === "checkbox_list" ? { options: [{ value: "option-1", label: "Option 1" }] } : {}), ...(type === "datagrid" ? { columns: [{ key: "colonne1", label: "Colonne 1", type: "text" as const }] } : {}) };
     }
     setFields(si, append(section.fields, f));
     setSel({ s: si, key: f.key });
@@ -220,7 +221,8 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
   );
 
   const q = search.trim().toLowerCase();
-  const rows = (group: "data" | "content") => FIELD_TYPES.filter((t) => (!control || PART_TYPES.includes(t.type)) && (t.group === "content") === (group === "content") && (!q || `${t.label} ${t.hint}`.toLowerCase().includes(q)));
+  const firstSlot = control ? Object.keys(slots ?? {})[0] : undefined; // une liste avec recherche d'un contrôle lit toujours un emplacement
+  const rows = (group: "data" | "content") => FIELD_TYPES.filter((t) => (!control || PART_TYPES.includes(t.type) || (t.type === "combobox" && firstSlot !== undefined)) && (t.group === "content") === (group === "content") && (!q || `${t.label} ${t.hint}`.toLowerCase().includes(q)));
   const palette = (
     <aside className="fb-pal" aria-label="Palette de champs">
       <div className="fb-psearch"><FormIcon name="search" size={16} /><input aria-label="Rechercher un élément" placeholder="Rechercher un élément" value={search} onChange={(e) => setSearch(e.target.value)} /></div>

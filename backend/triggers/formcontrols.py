@@ -36,6 +36,7 @@ SLOT_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 SLOT_PARTS = {
     "select",
     "radio",
+    "combobox",
 }  # the sub-fields that may take their options from a slot (`options_from`): one value each
 MAX_TITLE = 60  # the title of a column of a dual list
 SPEC_KEYS = {
@@ -170,7 +171,9 @@ def _check_parts(parts, mode: str, path: str, *, key_reserved: bool) -> dict[str
         return {path: f"{MAX_PARTS} sous-champs au plus."}
     for i, part in enumerate(parts):
         kind = part.get("type") if isinstance(part, dict) else None
-        if not isinstance(part, dict) or (kind not in PART_TYPES and kind not in BLOCK_PARTS):
+        if not isinstance(part, dict) or (
+            kind not in PART_TYPES and kind not in BLOCK_PARTS and not (kind == "combobox" and "options_from" in part)
+        ):
             out[f"{path}.{i}"] = "Type de sous-champ non permis (pas de liste dynamique ni de tableau)."
         elif "source" in part or "prefill" in part or "sources" in part:
             out[f"{path}.{i}"] = (
@@ -312,7 +315,9 @@ def _check_slots(spec: dict, path: str) -> dict[str, str]:
                 continue
             at = f"{path}.{where}.{i}"
             if part.get("type") not in SLOT_PARTS or "options" in part:
-                out[at] = "« options_from » : liste déroulante ou boutons radio, sans options propres."
+                out[at] = (
+                    "« options_from » : liste déroulante, boutons radio ou liste avec recherche, sans options propres."
+                )
             elif part["options_from"] not in slots:
                 out[at] = f"Emplacement « {part['options_from']} » non déclaré dans les emplacements du contrôle."
     return out
@@ -450,6 +455,18 @@ def check_field(field: dict, path: str) -> dict[str, str]:
     return out
 
 
+def _search_problem(spec: dict, slot: str, path: str) -> dict[str, str]:
+    """A reading that takes the typed text (`q`) feeds a search box: only a « liste avec recherche » (combobox) sub-field may be plugged
+    into it (a drop-down or radio buttons never send what is typed, and would ask the service for an empty search)."""
+    subs = [*spec.get("parts", []), *(p for o in spec.get("items", []) for p in (o or {}).get("parts", []))]
+    plugged = [p for p in subs if isinstance(p, dict) and p.get("options_from") == slot]
+    if not plugged or any(p.get("type") != "combobox" for p in plugged):
+        return {
+            path: "Avec « q », l'emplacement ne se branche que sur des sous-champs « liste avec recherche » (combobox)."
+        }
+    return {}
+
+
 def _check_sources(field: dict, spec: dict, path: str) -> dict[str, str]:
     """The readings of services the form plugs into the slots of its control: one per slot, each its own connection. The control
     carries none; a slot the form leaves empty is an error (nothing would be offered and nothing could be checked)."""
@@ -471,7 +488,7 @@ def _check_sources(field: dict, spec: dict, path: str) -> dict[str, str]:
             continue
         found = _check_service(cfg, SOURCE_KEYS, f"{path}.sources.{name}")
         if not found and "q" in cfg.get("params", []):
-            found = {f"{path}.sources.{name}.params": "La recherche « q » n'est pas disponible pour un emplacement."}
+            found = _search_problem(spec, name, f"{path}.sources.{name}.params")
         out.update(found)
     return out
 

@@ -448,7 +448,7 @@ def test_the_slots_example_and_its_form_are_accepted_and_taught_by_the_guide():
     assert formcontrols.check_spec(CONTROL_EXAMPLES["slots"]) == {}
     assert formengine.check_definition(FORM_SLOTS_EXAMPLE) == {}
     text = guide("controles")["guide"]
-    assert "options_from" in text and "EMPLACEMENTS DE SOURCE" in text and "sources" in text
+    assert "options_from" in text and "EMPLACEMENTS — RECETTE" in text and "sources" in text
     assert "form_control_slots" in guide("controles")["examples"]
     # le contrôle de l'exemple ne porte ni connexion ni chemin
     assert "connection" not in str(CONTROL_EXAMPLES["slots"]) and "path" not in str(CONTROL_EXAMPLES["slots"])
@@ -461,11 +461,17 @@ def test_a_control_with_slots_is_added_only_when_the_form_plugs_every_slot(ws, c
     form = new_form(c)
     plugged = FORM_SLOTS_EXAMPLE["sections"][0]["fields"][0]["sources"]
     refused = call(c, "add_control_to_form", {"form": "cmd", "revision": form["revision"], "control": "interfaces"})
-    assert refused[0]["isError"] and "non relié" in str(refused[0])  # nothing was written
+    assert refused[0]["isError"] and "emplacements (reseau, vlan)" in str(
+        refused[0]
+    )  # dit quoi envoyer, et rien n'est écrit
+    assert "sources" in str(refused[0]) and "form_control_slots" in str(refused[0])
     half = {"sources": {"reseau": plugged["reseau"]}}
-    assert call(
+    partial = call(
         c, "add_control_to_form", {"form": "cmd", "revision": form["revision"], "control": "interfaces", "field": half}
-    )[0]["isError"]
+    )
+    assert partial[0]["isError"] and "liste manquante : vlan" in str(
+        partial[0]
+    )  # seul l'emplacement manquant est réclamé
     ok = call(
         c,
         "add_control_to_form",
@@ -474,3 +480,32 @@ def test_a_control_with_slots_is_added_only_when_the_form_plugs_every_slot(ws, c
     assert not ok[0]["isError"], ok
     field = Form.objects.get(slug="cmd").draft_definition["sections"][0]["fields"][-1]
     assert field["sources"] == plugged and "slots" in field["control"]["spec"]
+
+
+def test_the_guide_teaches_the_search_on_typing_of_a_slot():
+    text = guide("controles")["guide"]
+    assert "RECHERCHE À LA FRAPPE" in text and "combobox" in text
+
+
+def test_the_listing_shows_the_slots_of_a_control_and_the_guide_gives_a_recipe_an_assistant_can_follow(ws, c):
+    make(c, "interfaces", CONTROL_EXAMPLES["slots"])
+    listed = call(c, "list_controls")[1]["results"]
+    assert next(x for x in listed if x["slug"] == "interfaces")["slots"] == ["reseau", "vlan"]
+    text = guide("controles")["guide"]
+    for needle in (
+        "QUEL MÉCANISME",
+        "RECETTE EN 4 ÉTAPES",
+        "ÉTAPE 1",
+        "ÉTAPE 4",
+        "REFUSÉ PAR LE SERVEUR",
+        "AUTRES PARAMÈTRES",
+        "combobox",
+    ):
+        assert needle in text, needle
+    # l'exemple montre les deux sortes d'emplacement : recherche à la frappe (combobox + q) et lecture unique selon un champ ({site})
+    spec = CONTROL_EXAMPLES["slots"]
+    assert {p["type"] for p in spec["parts"] if "options_from" in p} == {"combobox", "select"}
+    from workflows.mcp_design_guide import FORM_SLOTS_EXAMPLE
+
+    sources = FORM_SLOTS_EXAMPLE["sections"][0]["fields"][0]["sources"]
+    assert "q" in sources["reseau"]["params"] and "{site}" in sources["vlan"]["path"]

@@ -4,6 +4,7 @@ field plugs a reading of a service into each (`sources`, one connection per slot
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from rest_framework.test import APIClient
@@ -23,7 +24,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         SEEN.append({"path": self.path, "auth": self.headers.get("Authorization")})
         if self.path.startswith("/networks"):
-            out = {"data": {"rows": [{"id": "net-1", "name": "Réseau 1"}, {"id": "net-2", "name": "Réseau 2"}]}}
+            rows = [{"id": "net-1", "name": "Réseau 1"}, {"id": "net-2", "name": "Réseau 2"}]
+            wanted = parse_qs(urlsplit(self.path).query).get("q", [""])[0].lower()
+            out = {"data": {"rows": [r for r in rows if wanted in r["name"].lower()]}}
         elif self.path.startswith("/vlans"):
             out = {"data": {"rows": [{"id": "v10", "name": "VLAN 10"}, {"id": "v20", "name": "VLAN 20"}]}}
         else:
@@ -148,7 +151,6 @@ def test_a_slot_source_is_checked_like_any_reading_of_a_service():
     for bad in (
         {**SOURCES["reseau"], "path": "networks"},  # does not start with a slash
         {**SOURCES["reseau"], "inconnue": "x"},  # key that is not one of a reading
-        {**SOURCES["reseau"], "params": ["q"]},  # no typed search in a slot
         {**SOURCES["reseau"], "params": list("abcdef")},  # six parameters
         {"connection": "", "path": "/x"},
     ):
@@ -175,8 +177,7 @@ def test_the_connections_of_every_slot_are_listed_for_the_checks():
 # --- the readings: one connection per slot, worker only ----------------------------------------------------------------
 
 
-@pytest.fixture
-def form(world, server):
+def build(world, server, definition_field):
     ws = world["ws_a"]
     for slug in ACTIONS:
         make_action(ws, slug)
@@ -199,11 +200,33 @@ def form(world, server):
     r = c.post(
         f"{BASE}/forms/", {"name": "R", "title": "R", "workflow": "reseaux", "environment": "test"}, format="json"
     )
-    d = {"sections": [{"title": "S", "fields": [field(sources=SOURCES)]}]}
+    d = {"sections": [{"title": "S", "fields": [definition_field]}]}
     make_form(world["designer"], "reseaux", d)
     attach = c.post(f"{BASE}/forms/{r.data['id']}/attach/", {"form": "reseaux"}, format="json")
     assert attach.status_code == 200, attach.data
     return PublicForm.objects.get(pk=r.data["id"])
+
+
+@pytest.fixture
+def form(world, server):
+    return build(world, server, field(sources=SOURCES))
+
+
+# a slot whose reading takes the typed text (`q`) feeds a « liste avec recherche » sub-field
+SEARCHABLE = {
+    **SLOTTED,
+    "parts": [
+        {"key": "nom", "label": "Nom", "type": "text"},
+        {"key": "reseau", "label": "Réseau", "type": "combobox", "options_from": "reseau"},
+        {"key": "vlan", "label": "VLAN", "type": "select", "options_from": "vlan"},
+    ],
+}
+SEARCH_SOURCES = {**SOURCES, "reseau": reading("vcenter", "/networks?q={q}", params=["q"])}
+
+
+@pytest.fixture
+def search_form(world, server):
+    return build(world, server, field(SEARCHABLE, sources=SEARCH_SOURCES))
 
 
 def ask(form, slot, params=None, field_key="lignes"):
@@ -334,3 +357,62 @@ def test_the_options_of_the_field_own_source_are_checked_too(world, form):
     assert (
         formengine.validate_submission(definition, {"choix": ["fixe"]}, offered={})[1] == {}
     )  # a fixed choice is always known
+
+
+# --- recherche à la frappe dans un emplacement -------------------------------------------------------------------------------
+
+
+def test_a_slot_that_takes_the_typed_text_feeds_a_search_box_only():
+    assert formcontrols.check_spec(SEARCHABLE) == {}
+    assert problems(field(SEARCHABLE, sources=SEARCH_SOURCES)) == {}
+    # plugged into a drop-down or radio buttons, « q » would be sent empty: refused
+    assert problems(field(SLOTTED, sources=SEARCH_SOURCES)) != {}
+    # a slot nobody plugs a search box into cannot take « q » either
+    unplugged = spec_with(parts=[{"key": "nom", "label": "Nom", "type": "text"}])
+    assert problems(field(unplugged, sources=SEARCH_SOURCES)) != {}
+    # a search box is a sub-field only when it takes its options from a slot
+    lone = spec_with(parts=[{"key": "x", "label": "X", "type": "combobox", "options": [{"value": "a", "label": "A"}]}])
+    assert formcontrols.check_spec(lone) != {}
+    # without « q », a search box over a slot filters what was read (no new call)
+    assert problems(field(SEARCHABLE, sources=SOURCES)) == {}
+
+
+def test_what_is_typed_reaches_the_service_encoded_and_only_declared_params_do(search_form):
+    job = ask(search_form, "reseau", {"q": "réseau 2 & host=evil", "evil": "x", "q2": "y"}).data["id"]
+    assert SEEN == [] and lookups.process_one("w1")
+    assert SEEN[0]["path"] == "/networks?q=r%C3%A9seau%202%20%26%20host%3Devil" and SEEN[0]["auth"] == "Bearer tok-vc"
+    assert outcome(search_form, job) == {"state": "done", "options": []}  # nothing matches that text
+    job = ask(search_form, "reseau", {"q": "x" * 500}).data["id"]
+    lookups.process_one("w1")
+    assert len(SEEN[1]["path"]) < 260  # a long text is cut before it leaves
+
+
+def test_each_search_is_its_own_lookup_and_an_identical_one_is_shared(search_form):
+    a, b = ask(search_form, "reseau", {"q": "1"}), ask(search_form, "reseau", {"q": "2"})
+    assert a.data["id"] != b.data["id"] and ask(search_form, "reseau", {"q": "1"}).data["id"] == a.data["id"]
+    assert lookups.process_one("w1") and lookups.process_one("w1")
+    assert outcome(search_form, a.data["id"])["options"] == [{"value": "net-1", "label": "Réseau 1"}]
+    assert outcome(search_form, b.data["id"])["options"] == [{"value": "net-2", "label": "Réseau 2"}]
+
+
+def test_a_search_queue_stays_bounded_for_a_visitor_typing_fast(search_form):
+    codes = [ask(search_form, "reseau", {"q": f"t{i}"}).status_code for i in range(lookups.MAX_QUEUED_PER_FORM + 5)]
+    assert codes.count(202) == lookups.MAX_QUEUED_PER_FORM and codes[-1] == 429
+
+
+def test_only_what_a_search_really_returned_is_accepted(search_form):
+    def send(reseau):
+        return APIClient().post(
+            f"/api/v1/forms/{search_form.token}/",
+            {"values": {"lignes": [{"nom": "a", "reseau": reseau}]}},
+            format="json",
+        )
+
+    assert send("net-2").status_code == 400  # nothing searched yet
+    ask(search_form, "reseau", {"q": "2"})
+    assert lookups.process_one("w1")
+    assert send("net-2").status_code == 201
+    assert send("net-1").status_code == 400  # the search for « 2 » never offered it
+    ask(search_form, "reseau", {"q": "1"})
+    assert lookups.process_one("w1")
+    assert send("net-1").status_code == 201

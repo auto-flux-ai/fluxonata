@@ -677,3 +677,41 @@ button.cs-x:hover { background: var(--err-soft); color: var(--err); }
 .cm-swatch input[type="color"] { position: absolute; inset: -4px; width: 20px; height: 20px; opacity: 0; cursor: pointer; padding: 0; border: 0; }
 .cs-genproblem { margin: 4px 0 6px; padding-left: 18px; }
 .fb-submit-hint { margin: 6px 0 0; }
+
+/* service window, polished: cards with a header band, an emphasised slot banner, a trial column that stays in view */
+.sv-top { padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+.sv-pane { gap: 14px; }
+.sv-card { padding: 0; gap: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.sv-card > h3 { padding: 10px 14px; background: var(--surface-2, #f4f6f8); border-bottom: 1px solid var(--border); font-size: var(--fs-md); font-weight: 700; }
+.sv-card > h3 svg { color: var(--accent); }
+.sv-card > :not(h3):not(datalist) { margin: 0; }
+.sv-card > :not(h3):not(datalist):not(.sv-grid) { padding: 12px 14px 0; }
+.sv-card > .sv-grid { padding: 14px 14px 4px; gap: 14px 16px; }
+.sv-card > :last-child { padding-bottom: 14px; }
+.sv-card > .sv-grid:last-child { padding-bottom: 14px; }
+.sv-f input, .sv-f select { min-height: 40px; }
+.sv-f.wide { grid-column: 1 / -1; }
+.sv-form { gap: 14px; }
+.sv-cols > .sv-try { position: sticky; top: 0; }
+.sv-slot { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; background: var(--surface-2, #f4f6f8); }
+.sv-slot-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--accent); color: #fff; }
+.sv-slot-tx { display: grid; gap: 4px; min-width: 0; }
+.sv-slot-tx h4 { margin: 0; font-size: var(--fs-md); }
+.sv-slot-tx p { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.sv-slot-tip { display: flex; align-items: flex-start; gap: 6px; }
+.sv-slot-tip svg { flex: none; margin-top: 2px; }
+.sv-slot code { padding: 1px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); }
+
+/* a reading, one step per tab */
+.sv-reading { display: grid; gap: 12px; min-width: 0; }
+.sv-steps { margin: 0; }
+.sv-step { display: grid; gap: 12px; min-width: 0; }
+.sv-switch { padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.sv-switch label { font-weight: 600; margin: 0; }
+.sv-switch .adm-switch, .sv-f .adm-switch { margin-top: 0; }
+.sv-f.field-inline { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2, #f4f6f8); }
+.sv-f input.adm-switch, .sv-switch input.adm-switch, .sv-card input.adm-switch { appearance: none; -webkit-appearance: none; width: 42px; min-width: 42px; max-width: 42px; height: 24px; min-height: 24px; padding: 0; margin: 0; flex: none; box-sizing: border-box; border-radius: 999px; }
+.sv-f input.adm-switch::after, .sv-switch input.adm-switch::after, .sv-card input.adm-switch::after { content: none; }
+/* le rond est dessiné dans le fond de la case (aucun pseudo-élément à positionner : il ne peut pas sortir de la piste) */
+.sv-f input.adm-switch, .sv-switch input.adm-switch, .sv-card input.adm-switch { background-color: #64748b; background-image: radial-gradient(circle 9px at 12px 12px, #fff 97%, transparent 100%); background-repeat: no-repeat; background-size: 42px 24px; background-position: 0 0; transition: background-color .15s; }
+.sv-f input.adm-switch:checked, .sv-switch input.adm-switch:checked, .sv-card input.adm-switch:checked { background-color: var(--ok); background-image: radial-gradient(circle 9px at 30px 12px, #fff 97%, transparent 100%); }

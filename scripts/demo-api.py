@@ -7,6 +7,9 @@
     GET /politique           une politique d'accès fictive : les groupes sont les CLÉS d'un objet (un groupe est vide),
                              la forme que prennent certaines API réelles (voir docs/DECISIONS/0026)
 
+    GET /reseaux?q=<texte>   150 réseaux fictifs (zone-numéro), filtrés par `q` : {"data": {"rows": [{id, name}]}} (emplacement à recherche)
+    GET /vlans?site=<site>   les VLAN fictifs d'un site (paris, lyon) : {"results": [{id, name}]} (emplacement lu une fois)
+
 Lancée par scripts/dev-up.sh sur 127.0.0.1:8765. Le serveur de la plateforme ne l'appelle que si cette adresse figure dans
 ORCH_EGRESS_ALLOWLIST (environnement de développement : à décider par l'opérateur)."""
 import json
@@ -63,12 +66,29 @@ POLICY = {
 }
 
 
+NETWORKS = [
+    {"id": f"net-{zone.lower()}-{n:03d}", "name": f"{zone}-{n:03d}"}
+    for zone in ("DMZ", "PROD", "TEST", "ADMIN", "BACKUP")
+    for n in range(1, 31)
+]
+VLANS = {
+    "paris": [{"id": "pa-10", "name": "VLAN 10 serveurs (Paris)"}, {"id": "pa-20", "name": "VLAN 20 postes (Paris)"}, {"id": "pa-30", "name": "VLAN 30 invités (Paris)"}],
+    "lyon": [{"id": "ly-10", "name": "VLAN 10 serveurs (Lyon)"}, {"id": "ly-40", "name": "VLAN 40 sauvegarde (Lyon)"}],
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         url = urlsplit(self.path)
         if url.path == "/marques":
             q = (parse_qs(url.query).get("q") or [""])[0].strip().lower()
             body = {"data": {"rows": [b for b in BRANDS if q in b["name"].lower() or q in b.get("region", "").lower()]}}
+        elif url.path == "/reseaux":
+            q = (parse_qs(url.query).get("q") or [""])[0].strip().lower()
+            body = {"data": {"rows": [n for n in NETWORKS if q in n["name"].lower()]}}
+        elif url.path == "/vlans":
+            site = (parse_qs(url.query).get("site") or [""])[0].strip().lower()
+            body = {"results": VLANS.get(site, [])}
         elif url.path == "/serveurs":
             body = {"data": {"rows": SERVERS}}
         elif url.path == "/selection":

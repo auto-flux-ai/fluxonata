@@ -121,7 +121,6 @@
   "src/forms/OptionPicker.tsx",
   "src/forms/RunForm.tsx",
   "src/forms/ServiceFields.tsx",
-  "src/forms/ServiceOverlay.tsx",
   "src/forms/StyleEditor.tsx",
   "src/forms/calc.test.ts",
   "src/forms/calc.ts",

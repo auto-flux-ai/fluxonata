@@ -114,7 +114,7 @@ export function CallCard({ idPrefix, value, connections, onChange, choices = fal
         </Labelled>
         {choices && (
           <div className="field field-inline sv-f wide">
-            <input id={id("by-field")} type="checkbox" checked={byField} onChange={(e) => toggle(e.target.checked)} />
+            <input id={id("by-field")} type="checkbox" className="adm-switch" checked={byField} onChange={(e) => toggle(e.target.checked)} />
             <label htmlFor={id("by-field")}>La connexion dépend d'un champ du formulaire</label>
             <HelpTip label="Aide : connexion selon un champ">Pour lire un autre service selon un choix fait plus haut (ex. un environnement). Vous fixez la liste des connexions permises : la personne ne peut choisir que parmi elles, toute autre valeur est refusée.</HelpTip>
           </div>

@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Controles personnalises : recherche a la frappe dans les emplacements, onglet Emplacements, fenetre Service en onglets, guide MCP**
+
+- Controles personnalises : recherche a la frappe dans les emplacements, onglet Emplacements, fenetre Service en onglets, MCP guide
+
+## Modifications
+
 **Controles personnalises : emplacements de source (une connexion par emplacement), listes dynamiques dans les sous-champs**
 
 - Controles personnalises : emplacements de source (une connexion par emplacement), listes dynamiques dans les sous-champs

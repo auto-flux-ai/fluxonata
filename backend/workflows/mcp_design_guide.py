@@ -680,8 +680,9 @@ CONTROL_EXAMPLES = {
             {
                 "key": "reseau",
                 "label": "Réseau",
-                "type": "select",
+                "type": "combobox",
                 "options_from": "reseau",
+                "placeholder": "Tapez pour chercher un réseau…",
                 "layout": {"row": 1, "col": 5, "span": 4},
             },
             {
@@ -717,7 +718,8 @@ FORM_SLOTS_EXAMPLE = {
                     "sources": {
                         "reseau": {
                             "connection": "vcenter",
-                            "path": "/api/networks",
+                            "path": "/api/networks?q={q}",
+                            "params": ["q"],
                             "items_path": "data.rows",
                             "value_path": "id",
                             "label_path": "name",
@@ -1286,10 +1288,17 @@ def guide(topic: str, workspace=None) -> dict:
             "Les sous-champs se placent sur la grille de 12 colonnes (`layout` {row, col, span, height?}), ont leurs règles (`rules`) et leurs valeurs calculées (`compute`), exactement comme les champs d'un formulaire. "
             "UN CONTRÔLE N'APPELLE JAMAIS UN SERVICE (il sert à plusieurs formulaires) : `dynamic: true` signifie que ses options sont fournies par le FORMULAIRE qui l'utilise, dont le champ porte alors `source` (liste dynamique, topic `listes`) ; "
             "le champ du formulaire peut aussi porter `prefill` {connection, path, value_path?, params?} pour pré-remplir tout le contrôle depuis un service. "
-            "EMPLACEMENTS DE SOURCE (listes alimentées par un service DANS les sous-champs, y compris dans des lignes répétées) : le contrôle déclare `slots` {nom: {label?}} (10 au plus ; nom en minuscules, chiffres et _ ; AUCUNE connexion ni chemin dans le contrôle) et un sous-champ `select` ou `radio` s'y relie avec `options_from: <nom>` (sans `options`). "
-            "Le FORMULAIRE qui utilise le contrôle relie CHAQUE emplacement à sa propre lecture : champ `sources` {nom: {connection, path, items_path?, value_path?, label_path?, params?…}} ; une connexion par emplacement (vCenter pour l'un, NetBox pour l'autre) ; un emplacement non relié, ou une source sans emplacement, est refusé. "
-            "Limites : pas de `q` (recherche à la frappe) dans un emplacement ; les `{champ}` du chemin sont des champs du formulaire, jamais des valeurs d'une ligne ; 200 options au plus par emplacement, coupées sans erreur ; un emplacement est lu UNE fois pour toutes les lignes. "
-            "Sur un formulaire public, une valeur qui n'a pas été réellement proposée par son emplacement est refusée (rechargement de la liste demandé) ; exemple validé : `examples.form_control_slots` (et `examples.controls.slots`). "
+            "LISTES ALIMENTÉES PAR UN SERVICE — QUEL MÉCANISME ? 1) options fixes → `options` (ou `items` du contrôle) ; 2) TOUTES les options d'un contrôle `items`/`choice` viennent d'un service → `dynamic: true` dans le contrôle + `source` sur le champ du formulaire ; "
+            "3) une liste DANS UN SOUS-CHAMP (ligne répétée, groupe, détails d'une option), éventuellement de plusieurs services différents (vCenter, NetBox…) → EMPLACEMENTS (recette ci-dessous) ; 4) plus de 200 éléments ou besoin de chercher → emplacement avec `q` et sous-champ `combobox`. "
+            "EMPLACEMENTS — RECETTE EN 4 ÉTAPES (exemple complet et validé : `examples.controls.slots` puis `examples.form_control_slots`). "
+            "ÉTAPE 1, dans le contrôle (create_control) : `slots` {nom: {label?}} — nom en minuscules, chiffres et _, 10 au plus ; AUCUNE connexion ni chemin dans le contrôle (il sert à plusieurs formulaires). "
+            "ÉTAPE 2, dans le contrôle : chaque sous-champ concerné prend `options_from: <nom>` SANS `options` ; type `select` ou `radio` (liste chargée une fois), ou `combobox` (« liste avec recherche », seulement avec `options_from`). Un `combobox` sans `options_from` est refusé. "
+            "ÉTAPE 3, dans le formulaire (add_control_to_form, `field: {sources: {...}}`) : `sources` {nom: lecture}, UNE lecture par emplacement déclaré, chacune avec SA connexion : {connection, path (commence par « / »), items_path?, value_path?, label_path?, params?…} (mêmes clés qu'une liste dynamique, topic `listes`). "
+            "ÉTAPE 4 : validate_form {definition, workflow?} jusqu'à zéro problème, puis dites à la personne quelles connexions elle doit avoir (type « Service HTTP »). "
+            'RECHERCHE À LA FRAPPE : mettez `{q}` dans le chemin ET "q" dans `params` (ex. path "/api/networks?q={q}", params ["q"]) : le sous-champ relié DOIT alors être un `combobox`, et le serveur est interrogé 300 ms après la dernière frappe. Sans `q`, la lecture se fait une fois pour toutes les lignes (un `combobox` filtre alors localement les 200 premières options). '
+            "AUTRES PARAMÈTRES : `{champ}` désigne un champ de PREMIER NIVEAU du formulaire (ex. `{site}`), jamais une valeur d'une autre ligne ; tant qu'il est vide, rien n'est appelé. "
+            "REFUSÉ PAR LE SERVEUR (message précis, rien n'est écrit) : emplacement déclaré mais non relié dans `sources` (« Emplacement non relié ») ; source dont le nom n'est pas un emplacement ; `options_from` vers un emplacement non déclaré ; `options_from` avec `options` ; `options_from` sur un autre type que select/radio/combobox ; `q` dans une lecture dont un sous-champ relié n'est pas un `combobox` ; `sources` sans `slots` ; `source`/`prefill`/`sources` dans un sous-champ ; emplacements dans un contrôle imbriqué ; plus de 10 emplacements. "
+            "Sur un formulaire public, une valeur que l'emplacement n'a pas réellement proposé (une des recherches de l'heure) est refusée : « Choix non proposé, rechargez la liste ». Une liste lue par un service est montrée à toute personne qui remplit le formulaire : pas de données confidentielles sur un formulaire public. Maximum 200 options par lecture, coupées sans erreur. "
             "MÉTHODE : list_controls → get_control si l'un convient → sinon create_control → validate_control jusqu'à zéro problème → add_control_to_form (réglages du champ dans `field` : label, required, layout, rules, source, prefill…) → validate_form {definition, workflow?}. "
             "Dites dans votre réponse quels contrôles vous avez créés, lesquels restent à PUBLIER par une personne et pourquoi vous n'avez pas réutilisé un contrôle existant."
         ),

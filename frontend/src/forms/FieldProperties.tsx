@@ -50,8 +50,10 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
     const next: FormField = { ...field, type };
     delete next.min; delete next.max;
     if (type !== "checkbox_list") { delete next.display; delete next.available_label; delete next.chosen_label; }
-    if (type !== "select" && type !== "radio") delete next.options_from;
-    if (!CHOICE_TYPES.includes(type)) { delete next.options; delete next.source; } else if (!next.options && !next.source) next.options = [{ value: "option-1", label: "Option 1" }];
+    if (type !== "select" && type !== "radio" && type !== "combobox") delete next.options_from;
+    const firstSlot = Object.keys(slots ?? {})[0];
+    if (part && type === "combobox" && firstSlot) { delete next.options; next.options_from = next.options_from ?? firstSlot; } // une liste avec recherche d'un contrôle lit toujours un emplacement
+    if (!CHOICE_TYPES.includes(type)) { delete next.options; delete next.source; } else if (!next.options && !next.source && !next.options_from) next.options = [{ value: "option-1", label: "Option 1" }];
     if (type === "datagrid") next.columns = field.columns ?? [{ key: "colonne1", label: "Colonne 1", type: "text" }]; else delete next.columns;
     onChange(next);
   };
@@ -114,7 +116,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
         {field.type === "custom" && field.control ? (
           <p id="fp-type" className="fb-rsum"><FormIcon name={controlIcon(field.control.icon)} size={14} /> <strong>{field.control.name ?? field.control.ref}</strong> <span className="hint">v{field.control.version} · {MODES.find((m) => m.id === field.control?.spec.mode)?.label}</span></p>
         ) : (
-          <select id="fp-type" value={field.type} onChange={(e) => setType(e.target.value as FieldType)}>{FIELD_TYPES.filter((t) => t.group !== "content" && (!part || PART_TYPES.includes(t.type))).map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</select>
+          <select id="fp-type" value={field.type} onChange={(e) => setType(e.target.value as FieldType)}>{FIELD_TYPES.filter((t) => t.group !== "content" && (!part || PART_TYPES.includes(t.type) || (t.type === "combobox" && Object.keys(slots ?? {}).length > 0))).map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</select>
         )}
         {upgrade && <button type="button" className="rl-small" onClick={() => onChange({ ...fieldForControl(upgrade as Required<Pick<ControlCard, "slug" | "published">>, field.key), label: field.label, required: field.required, help: field.help, layout: field.layout, rules: field.rules, visible_if: field.visible_if, ...(field.options && upgrade.published?.spec.items_editable ? { options: field.options } : {}), ...(field.source && upgrade.published?.spec.dynamic ? { source: field.source } : {}), ...(field.prefill ? { prefill: field.prefill } : {}), ...(field.sources && upgrade.published?.spec.slots ? { sources: field.sources } : {}) })}><IconLabel icon="redo">{`Passer à la version ${upgrade.published?.version}`}</IconLabel></button>}
       </div>
@@ -150,11 +152,11 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
         <fieldset>
           <legend>Choix proposés</legend>
           {!part && <div className="field field-inline"><input id="fp-dyn" type="checkbox" checked={dynamic} onChange={(e) => { const n = { ...field }; if (e.target.checked) { delete n.options; n.source = { connection: connections[0] ?? "", path: "/" }; } else { delete n.source; n.options = [{ value: "option-1", label: "Option 1" }]; } onChange(n); }} /><label htmlFor="fp-dyn">Liste dynamique (alimentée par un service)</label></div>}
-          {part && (field.type === "select" || field.type === "radio") && Object.keys(slots ?? {}).length > 0 && (
+          {part && (field.type === "select" || field.type === "radio" || field.type === "combobox") && Object.keys(slots ?? {}).length > 0 && (
             <div className="field">
               <label htmlFor="fp-from">Origine des options</label>
               <select id="fp-from" value={field.options_from ?? ""} onChange={(e) => { const n = { ...field }; if (e.target.value) { delete n.options; n.options_from = e.target.value; } else { delete n.options_from; n.options = [{ value: "option-1", label: "Option 1" }]; } onChange(n); }}>
-                <option value="">Options fixes (écrites ici)</option>
+                {field.type !== "combobox" && <option value="">Options fixes (écrites ici)</option>}
                 {Object.entries(slots ?? {}).map(([name, s]) => <option key={name} value={name}>Emplacement « {s.label || name} » (lu par le formulaire)</option>)}
               </select>
               {field.options_from && <p className="hint">Le contrôle ne porte aucun appel : le formulaire qui l'utilise relie l'emplacement « {field.options_from} » à un service (sa propre connexion).</p>}

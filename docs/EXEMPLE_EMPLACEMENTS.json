@@ -1,0 +1,168 @@
+{
+  "control_spec": {
+    "version": 1,
+    "mode": "repeat",
+    "row_label": "Interface",
+    "add_label": "Ajouter une interface",
+    "min": 1,
+    "max": 10,
+    "slots": {
+      "reseau": {
+        "label": "Réseau (vCenter)"
+      },
+      "vlan": {
+        "label": "VLAN (NetBox)"
+      }
+    },
+    "parts": [
+      {
+        "key": "nom",
+        "label": "Nom de l'interface",
+        "type": "text",
+        "required": true,
+        "layout": {
+          "row": 1,
+          "col": 1,
+          "span": 4
+        }
+      },
+      {
+        "key": "reseau",
+        "label": "Réseau",
+        "type": "combobox",
+        "required": true,
+        "options_from": "reseau",
+        "placeholder": "Tapez pour chercher un réseau…",
+        "layout": {
+          "row": 1,
+          "col": 5,
+          "span": 4
+        }
+      },
+      {
+        "key": "vlan",
+        "label": "VLAN",
+        "type": "select",
+        "options_from": "vlan",
+        "layout": {
+          "row": 1,
+          "col": 9,
+          "span": 4
+        }
+      }
+    ]
+  },
+  "formulaire": {
+    "version": 1,
+    "sections": [
+      {
+        "id": "s1",
+        "title": "Machine virtuelle",
+        "fields": [
+          {
+            "key": "site",
+            "type": "select",
+            "label": "Site",
+            "required": true,
+            "options": [
+              {
+                "value": "paris",
+                "label": "Paris"
+              },
+              {
+                "value": "lyon",
+                "label": "Lyon"
+              }
+            ]
+          },
+          {
+            "key": "interfaces",
+            "type": "custom",
+            "label": "Interfaces réseau",
+            "control": {
+              "ref": "interfaces-reseau",
+              "version": "1.0.0",
+              "name": "Interfaces réseau",
+              "icon": "custom",
+              "spec": {
+                "version": 1,
+                "mode": "repeat",
+                "row_label": "Interface",
+                "add_label": "Ajouter une interface",
+                "min": 1,
+                "max": 10,
+                "slots": {
+                  "reseau": {
+                    "label": "Réseau (vCenter)"
+                  },
+                  "vlan": {
+                    "label": "VLAN (NetBox)"
+                  }
+                },
+                "parts": [
+                  {
+                    "key": "nom",
+                    "label": "Nom de l'interface",
+                    "type": "text",
+                    "required": true,
+                    "layout": {
+                      "row": 1,
+                      "col": 1,
+                      "span": 4
+                    }
+                  },
+                  {
+                    "key": "reseau",
+                    "label": "Réseau",
+                    "type": "combobox",
+                    "required": true,
+                    "options_from": "reseau",
+                    "placeholder": "Tapez pour chercher un réseau…",
+                    "layout": {
+                      "row": 1,
+                      "col": 5,
+                      "span": 4
+                    }
+                  },
+                  {
+                    "key": "vlan",
+                    "label": "VLAN",
+                    "type": "select",
+                    "options_from": "vlan",
+                    "layout": {
+                      "row": 1,
+                      "col": 9,
+                      "span": 4
+                    }
+                  }
+                ]
+              }
+            },
+            "sources": {
+              "reseau": {
+                "connection": "vcenter",
+                "path": "/api/networks?q={q}",
+                "params": [
+                  "q"
+                ],
+                "items_path": "data.rows",
+                "value_path": "id",
+                "label_path": "name"
+              },
+              "vlan": {
+                "connection": "netbox",
+                "path": "/api/ipam/vlans/?site={site}",
+                "params": [
+                  "site"
+                ],
+                "items_path": "results",
+                "value_path": "id",
+                "label_path": "name"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
