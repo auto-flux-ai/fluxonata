@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Securite : portees des jetons sur les approbations, configuration de production durcie, limite de connexion par compte**
+
+- Securite : portees des jetons sur les approbations, revue Ansible non levable par jeton, config prod durcie, limite de connexion par compte
+
+## Modifications
+
 **Mise a jour**
 
 - Editeur : ajouter un traitement d'erreur directement depuis « Etapes suivantes »

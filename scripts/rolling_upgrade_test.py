@@ -326,7 +326,7 @@ def main():
         help="recréer les réplicas avec `docker compose up` seul (sans garde de santé) : la 1re mesure",
     )
     a = ap.parse_args()
-    sh([str(ROOT / "scripts" / "prod-init.sh")])
+    sh([str(ROOT / "scripts" / "prod-init.sh"), "--http-eval"])  # pile d'essai en HTTP simple
     env_prod = dict(
         line.split("=", 1)
         for line in (ROOT / "infra" / ".env.prod").read_text().splitlines()

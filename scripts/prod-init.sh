@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Génère infra/.env.prod (secrets aléatoires, jamais écrasé) et, pour la topologie par agents, infra/.env.agent (jeton de l'agent, chargé par `exec-agent` SEUL).
-# Usage : scripts/prod-init.sh [--migrate-agent-token | --rotate-agent-token]
+# Usage : scripts/prod-init.sh [--http-eval] [--migrate-agent-token | --rotate-agent-token]
+#   --http-eval            création seulement : ajoute ORCH_INSECURE_COOKIES=1 (cookies non sécurisés) pour évaluer la pile en HTTP simple, SANS TLS ; jamais en production
 #   (sans option)          installation existante : rien n'est modifié ; un jeton d'agent hérité dans .env.prod est SIGNALÉ, pas déplacé
 #   --migrate-agent-token  transition : déplace le jeton hérité de .env.prod vers .env.agent (même valeur : le runner enregistré reste valable) et le retire de .env.prod
 #   --rotate-agent-token   remplace le jeton de .env.agent par un nouveau ; ensuite : scripts/agent-register.sh puis redémarrer exec-agent
 source "$(dirname "$0")/_common.sh"
 F="$ROOT/infra/.env.prod"; A="$ROOT/infra/.env.agent"
-MIGRATE=0; ROTATE=0
-for a in "$@"; do case "$a" in --migrate-agent-token) MIGRATE=1 ;; --rotate-agent-token) ROTATE=1 ;; *) echo "option inconnue : $a" >&2; exit 2 ;; esac; done
+MIGRATE=0; ROTATE=0; HTTP_EVAL=0
+for a in "$@"; do case "$a" in --http-eval) HTTP_EVAL=1 ;; --migrate-agent-token) MIGRATE=1 ;; --rotate-agent-token) ROTATE=1 ;; *) echo "option inconnue : $a" >&2; exit 2 ;; esac; done
 rand() { python3 -c 'import secrets;print(secrets.token_urlsafe(40))'; }
 agent_token() { echo "orr_$(rand)"; }
 write_agent() { ( umask 077; printf 'ORCH_RUNNER_TOKEN=%s\n' "$1" > "$A" ); chmod 600 "$A"; }   # le jeton n'apparaît jamais dans une ligne de commande visible
@@ -33,6 +34,10 @@ if [ -f "$F" ]; then
 fi
 cp "$ROOT/infra/.env.prod.example" "$F"; chmod 600 "$F"
 sed -i "s|^ORCH_SECRET_KEY=.*|ORCH_SECRET_KEY=$(rand)|; s|^ORCH_DB_PASSWORD=.*|ORCH_DB_PASSWORD=$(rand)|" "$F"
+if [ "$HTTP_EVAL" = 1 ]; then
+  printf '# Évaluation en HTTP simple (prod-init --http-eval) : cookies non sécurisés. À RETIRER dès que TLS est en place.\nORCH_INSECURE_COOKIES=1\n' >> "$F"
+  echo "ATTENTION : --http-eval : cookies non sécurisés (HTTP simple). Évaluation seulement ; pour la production, terminez TLS (docs/INSTALL.md)." >&2
+fi
 WORK="${ORCH_WORK_HOST_DIR:-$ROOT/var/prod-work}"; mkdir -p "$WORK"; chmod 755 "$WORK"
 sed -i "s|^ORCH_WORK_DIR=.*|ORCH_WORK_DIR=$WORK|" "$F"
 [ -f "$A" ] || write_agent "$(agent_token)"

@@ -6,12 +6,14 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import Throttled
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from audit.models import record
+from core import login_guard
 
 from .models import Membership, UserProfile
 from .permissions import ROLE_PERMISSIONS
@@ -66,13 +68,19 @@ class LoginView(APIView):
         SessionAuthentication().enforce_csrf(request)
         ser = LoginSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
+        username = ser.validated_data["username"]
+        if login_guard.is_blocked(username):  # avant de vérifier le mot de passe : le bon est refusé comme les autres
+            record("auth.login_blocked", username=username[:150])
+            raise Throttled(detail="Trop de tentatives de connexion pour ce compte. Réessayez plus tard.")
         user = authenticate(request, **ser.validated_data)
         if user is None:
-            record("auth.login_failed", username=ser.validated_data["username"][:150])
+            login_guard.note_failure(username)
+            record("auth.login_failed", username=username[:150])
             return Response(
                 {"error": {"code": "invalid_credentials", "message": "Identifiants incorrects.", "details": None}},
                 status=401,
             )
+        login_guard.reset(username)
         login(request, user)
         record("auth.login", actor=user)
         return Response(_me_payload(user))

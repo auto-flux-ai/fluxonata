@@ -112,6 +112,8 @@ SESSION_COOKIE_SECURE = not DEBUG and not INSECURE_COOKIES
 CSRF_COOKIE_SECURE = not DEBUG and not INSECURE_COOKIES
 if env("ORCH_BEHIND_TLS_PROXY", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    if not DEBUG:  # derrière TLS : le navigateur doit y revenir ; ORCH_HSTS_SECONDS=0 désactive l'en-tête
+        SECURE_HSTS_SECONDS = int(env("ORCH_HSTS_SECONDS", "31536000"))
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_TRUSTED_ORIGINS = [o for o in env("ORCH_TRUSTED_ORIGINS", "").split(",") if o]
 if DEBUG:  # dev: the browser talks to the Vite server, which proxies /api to Django
@@ -156,6 +158,10 @@ SPECTACULAR_SETTINGS = {
 }
 # Cache partagé (limites de débit strictes) : locmem | db | redis://… — voir fluxonata/cacheconf.py (AR1.1).
 ORCH_CACHE = env("ORCH_CACHE", "locmem")
+ORCH_LOGIN_MAX_FAILURES = int(
+    env("ORCH_LOGIN_MAX_FAILURES", "10")
+)  # échecs tolérés par compte (core/login_guard.py) ; 0 : pas de limite par compte
+ORCH_LOGIN_FAILURE_WINDOW = int(env("ORCH_LOGIN_FAILURE_WINDOW", "900"))  # durée de la fenêtre, en secondes
 ORCH_USER_THROTTLE_CACHE = env(
     "ORCH_USER_THROTTLE_CACHE", "local"
 )  # « default » = limite générale exacte, plus coûteuse

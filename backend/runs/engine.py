@@ -1791,11 +1791,13 @@ def decide_approval(approval_id, user, approve: bool, comment: str = ""):
 
     from tenancy import approval_groups
     from tenancy.models import Membership
-    from tenancy.permissions import APPROVE, ROLE_PERMISSIONS
+    from tenancy.permissions import APPROVE, effective_permissions
 
     ap = Approval.objects.select_for_update().select_related("step_run__run").get(pk=approval_id)
     m = Membership.objects.filter(user=user, workspace=ap.workspace).first()
-    if m is None or APPROVE not in ROLE_PERMISSIONS[m.role]:
+    if m is None or APPROVE not in effective_permissions(
+        user, m
+    ):  # le rôle ET, pour un jeton, ses portées (jamais approve)
         raise PermissionDenied("Vous n'avez pas le droit d'approuver dans cet espace.")
     if ap.status != Approval.Status.PENDING:
         raise ValidationError({"status": "Cette demande a déjà été traitée."})

@@ -19,3 +19,4 @@ data:
   ORCH_RUNNER: subprocess         # SANS OBJET ici : aucun worker `exec` dans ce déploiement (voir README) ; ne jamais servir de bac à sable
   ORCH_ALLOWED_HOSTS: "*"         # À RESTREINDRE au nom public du service (Ingress)
   ORCH_BEHIND_TLS_PROXY: "1"
+  ORCH_NUM_PROXIES: "1"           # L'Ingress est le seul proxy devant l'API ; ajoutez un cran par répartiteur supplémentaire

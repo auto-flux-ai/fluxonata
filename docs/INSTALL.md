@@ -59,8 +59,10 @@ docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.prod exec 
 Composants de la pile : `db` (PostgreSQL), `migrate` (migrations au démarrage), `api` (gunicorn), `orchestrator`, `worker`, `web` (nginx : interface + proxy de l'API), plus un service de test local pour les actions de démonstration.
 
 ### TLS (obligatoire hors évaluation)
-Terminez TLS devant nginx (ou ajoutez un bloc `listen 443 ssl`), puis **retirez** `ORCH_INSECURE_COOKIES` et définissez `ORCH_BEHIND_TLS_PROXY=1`.
+Terminez TLS devant nginx (ou ajoutez un bloc `listen 443 ssl`) et définissez `ORCH_BEHIND_TLS_PROXY=1` : l'API envoie alors `Strict-Transport-Security` (un an ; `ORCH_HSTS_SECONDS` le règle, `0` le coupe). Pour les fichiers de l'interface servis par nginx, ajoutez `add_header Strict-Transport-Security "max-age=31536000" always;` dans le bloc `listen 443 ssl`.
 Renseignez `ORCH_ALLOWED_HOSTS` et `ORCH_TRUSTED_ORIGINS` (ex. `https://fluxonata.exemple.org`).
+**Par défaut, `scripts/prod-init.sh` produit une configuration à cookies sécurisés** (il faut donc TLS) et `ORCH_NUM_PROXIES=1`. Pour **évaluer** la pile en HTTP simple, sans TLS : `scripts/prod-init.sh --http-eval` (ajoute `ORCH_INSECURE_COOKIES=1`, à retirer ensuite). Une installation déjà initialisée n'est pas modifiée : vérifiez que votre `infra/.env.prod` contient `ORCH_NUM_PROXIES` et, hors évaluation, aucun `ORCH_INSECURE_COOKIES`.
+**Limites de connexion** : par adresse (`ORCH_LOGIN_RATE`, 10/min) et par compte (`ORCH_LOGIN_MAX_FAILURES`, 10 échecs consécutifs par fenêtre de `ORCH_LOGIN_FAILURE_WINDOW` secondes, 900 par défaut : ensuite « Trop de tentatives », même avec le bon mot de passe, jusqu'à la fin de la fenêtre). Le compteur par compte est partagé entre les processus de l'API avec `ORCH_CACHE=db` (valeur de la pile de production).
 
 ### Points d'attention
 - **Worker** : il monte le socket Docker pour lancer les conteneurs d'actions. C'est un composant de confiance (accès au socket ≈ root sur l'hôte) : dédiez l'hôte ou durcissez-le (§8).
@@ -81,7 +83,9 @@ Tout se règle par variables d'environnement (`.env` en développement, `infra/.
 | `ORCH_DB_HOST` / `_PORT` / `_NAME` / `_USER` / `_PASSWORD` | `127.0.0.1` / `5433` / `fluxonata` / `fluxonata` / — | PostgreSQL |
 | `ORCH_BEHIND_TLS_PROXY` | `0` | `1` derrière un proxy TLS : l'API se fie à `X-Forwarded-Proto: https` (le proxy doit l'envoyer) |
 | `ORCH_NUM_PROXIES` | non défini | nombre de proxys de confiance entre le client et l'API (nginx livré seul : `1` ; répartiteur TLS devant nginx : `2` ; API exposée directement : `0`). Non défini : l'en-tête `X-Forwarded-For` du client est pris tel quel et les limites de débit par adresse (connexion, webhooks, formulaires publics) sont contournables. Une valeur invalide empêche le démarrage |
-| `ORCH_INSECURE_COOKIES` | `0` | `1` pour une évaluation en HTTP simple uniquement |
+| `ORCH_INSECURE_COOKIES` | `0` | `1` pour une évaluation en HTTP simple uniquement (`scripts/prod-init.sh --http-eval`) |
+| `ORCH_HSTS_SECONDS` | `31536000` | durée de `Strict-Transport-Security` quand `ORCH_BEHIND_TLS_PROXY=1` (`0` : pas d'en-tête) |
+| `ORCH_LOGIN_MAX_FAILURES` / `ORCH_LOGIN_FAILURE_WINDOW` | `10` / `900` | échecs de connexion tolérés par compte, et durée de la fenêtre en secondes |
 | `ORCH_KEY_DIR` | `~/.config/fluxonata/keys` | clés de chiffrement et de signature |
 | `ORCH_ARTIFACTS_DIR` | `var/artifacts` | fichiers produits par les actions |
 | `ORCH_ARTIFACTS_STORE` | `fs` | où sont écrits les fichiers produits par les actions et les archives de paquets : `fs` (volume local, un seul hôte) ou `s3` (service compatible S3 : API et workers peuvent alors tourner sur des hôtes différents) |

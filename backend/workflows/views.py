@@ -15,6 +15,7 @@ from core.tags import clean_tags
 from tenancy.permissions import EDIT, PUBLISH, VIEW, get_workspace
 
 from . import access
+from .mcp_design_write import guard_ansible
 from .models import Workflow, WorkflowVersion, empty_graph
 from .validation import pin_graph, validate
 
@@ -205,6 +206,10 @@ class DraftView(APIView):
                         "current_revision": wf.draft_revision,
                     }
                 )
+            if (
+                getattr(request.user, "_token", None) is not None
+            ):  # un jeton (assistant externe) ne lève jamais la relecture d'un playbook (ADR 0025)
+                graph = guard_ansible(wf.draft_graph, graph)
             wf.draft_graph = graph
             wf.draft_revision += 1
             wf.save()

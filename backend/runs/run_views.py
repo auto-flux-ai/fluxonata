@@ -14,7 +14,7 @@ from audit.models import record
 from core import netsec
 from tenancy import approval_groups
 from tenancy.models import Environment
-from tenancy.permissions import APPROVE, EDIT, RUN, VIEW, get_workspace, has_perm
+from tenancy.permissions import APPROVE, EDIT, RUN, VIEW, get_workspace, has_perm, require_human_session
 from workflows import access
 
 from . import analysis, engine, resume
@@ -562,6 +562,9 @@ class ApprovalDecideView(APIView):
 
     def post(self, request, workspace, pk):
         ws = get_workspace(request.user, workspace, VIEW)
+        require_human_session(
+            request
+        )  # ADR 0025 : approuver est un acte de personne, jamais d'un jeton (assistant externe compris)
         ap = Approval.objects.filter(workspace=ws, pk=pk).select_related("step_run__run").first()
         if ap is None:
             raise Http404()

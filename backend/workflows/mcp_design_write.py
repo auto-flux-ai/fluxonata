@@ -167,7 +167,7 @@ ANSIBLE_REVIEWED_KEYS = (
 )
 
 
-def _guard_ansible(current: dict | None, incoming: dict) -> dict:
+def guard_ansible(current: dict | None, incoming: dict) -> dict:
     """Un playbook écrit par un assistant est du code qui agira sur des machines : toute étape `ansible` créée ou modifiée par lui est marquée `ai_review`
     (la publication reste bloquée tant qu'une personne ne l'a pas relue et confirmée dans l'éditeur de playbook). Une étape renvoyée telle qu'elle était
     garde son état (relue ou non) : l'assistant ne peut ni lever la marque ni la reposer sur ce qu'une personne a relu."""
@@ -245,7 +245,7 @@ def create_workflow(request, ws, args):
     graph = d.get("graph")
     if graph is not None:
         _check_graph(graph)
-        graph = _guard_ansible(None, _guard_vault(ws, None, _guard_ssh(ws, None, graph)))
+        graph = guard_ansible(None, _guard_vault(ws, None, _guard_ssh(ws, None, graph)))
     if Workflow.objects.filter(workspace=ws, slug=d["slug"]).exists():
         raise serializers.ValidationError({"slug": "Cet identifiant existe déjà dans l'espace."})
     try:
@@ -288,7 +288,7 @@ def update_workflow(request, ws, args):
         access.require(request.user, ws, wf.folder, EDIT)
         if wf.draft_revision != d["revision"]:
             raise _conflict(wf.draft_revision)
-        wf.draft_graph = _guard_ansible(
+        wf.draft_graph = guard_ansible(
             wf.draft_graph, _guard_vault(ws, wf.draft_graph, _guard_ssh(ws, wf.draft_graph, d["graph"]))
         )
         wf.draft_revision += 1
@@ -327,7 +327,7 @@ def patch_workflow(request, ws, args):
             raise serializers.ValidationError({"operations": str(exc)}) from None
         _check_graph(patched)
         before = wf.draft_graph or {}
-        wf.draft_graph = _guard_ansible(
+        wf.draft_graph = guard_ansible(
             wf.draft_graph, _guard_vault(ws, wf.draft_graph, _guard_ssh(ws, wf.draft_graph, patched))
         )
         wf.draft_revision += 1

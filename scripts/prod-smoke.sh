@@ -9,7 +9,7 @@
 source "$(dirname "$0")/_common.sh"; cd "$ROOT"
 KEEP=0; ROLES=0; AGENT=0
 for a in "$@"; do case "$a" in --keep) KEEP=1 ;; --roles) ROLES=1 ;; --agent) ROLES=1; AGENT=1 ;; *) echo "option inconnue : $a" >&2; exit 2 ;; esac; done
-scripts/prod-init.sh >/dev/null
+scripts/prod-init.sh --http-eval >/dev/null   # la pile d'essai tourne en HTTP simple (pas de TLS)
 set -a; . infra/.env.prod; set +a
 export ORCH_HTTP_PORT="${ORCH_HTTP_PORT:-8080}"
 FILES=(-f infra/docker-compose.prod.yml)
