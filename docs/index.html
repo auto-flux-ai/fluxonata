@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluxonata — orchestrez, gouvernez, gardez la main</title>
+<meta name="description" content="Fluxonata : plateforme d'orchestration open source (Apache-2.0) et auto-hébergeable. Workflows graphiques, actions isolées, approbations humaines, gouvernance et IA encadrée.">
+<meta property="og:title" content="Fluxonata — orchestrez, gouvernez, gardez la main">
+<meta property="og:description" content="Plateforme d'orchestration open source et auto-hébergeable : workflows graphiques, exécution isolée, approbations, audit.">
+<meta property="og:image" content="img/25-vitrine-schema.png">
+<link rel="icon" href="img/fluxonata-logo.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#070b16; --bg2:#0d1426; --card:#111a30; --line:#22304f; --txt:#e8edf8; --mut:#9aa8c7;
+  --teal:#2dd4bf; --blue:#3b82f6; --vio:#a855f7; --ind:#5b5bf0;
+  --grad:linear-gradient(120deg,#2dd4bf,#3b82f6 45%,#a855f7);
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){--bg:#f7f9fd;--bg2:#eaf0fb;--card:#fff;--line:#d5deef;--txt:#0f172a;--mut:#4b5a78}
+}
+:root[data-theme="light"]{--bg:#f7f9fd;--bg2:#eaf0fb;--card:#fff;--line:#d5deef;--txt:#0f172a;--mut:#4b5a78}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 Inter,"Segoe UI",system-ui,Helvetica,Arial,sans-serif;overflow-x:hidden}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:#fff;color:#000;padding:8px 12px;z-index:99;border-radius:8px}
+/* barre */
+header.bar{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);background:color-mix(in srgb,var(--bg) 78%,transparent);border-bottom:1px solid var(--line)}
+header.bar .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;font-size:19px}
+.brand svg{width:30px;height:30px}
+nav{margin-left:auto;display:flex;gap:18px;align-items:center}
+nav a{text-decoration:none;color:var(--mut);font-size:14px}
+nav a:hover,nav a:focus-visible{color:var(--txt)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font:inherit;font-weight:700;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px)}
+.btn.main{background:var(--grad);color:#05101f;border:0;box-shadow:0 8px 30px rgba(59,130,246,.35)}
+.btn:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+#theme{background:none;border:1px solid var(--line);border-radius:10px;color:var(--mut);padding:6px 10px;cursor:pointer}
+/* hero */
+.hero{position:relative;padding:84px 0 40px;text-align:center;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:-20% -10% auto;height:640px;z-index:-1;
+  background:radial-gradient(40% 50% at 25% 30%,rgba(45,212,191,.22),transparent 70%),radial-gradient(40% 50% at 78% 20%,rgba(168,85,247,.25),transparent 70%),radial-gradient(50% 60% at 50% 70%,rgba(59,130,246,.2),transparent 70%);
+  animation:drift 14s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(0,24px,0) scale(1.06)}}
+.pill{display:inline-block;padding:6px 14px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--mut);background:var(--card)}
+h1{font-size:clamp(34px,6vw,64px);line-height:1.08;margin:20px 0 18px;letter-spacing:-.02em}
+.g{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:720px;margin:0 auto 30px;color:var(--mut);font-size:clamp(17px,2.2vw,21px)}
+.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px;font-size:13px;color:var(--mut)}
+.badges span{padding:4px 12px;border:1px dashed var(--line);border-radius:8px}
+/* graphe animé */
+.flow{margin:46px auto 0;max-width:980px;background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.flow svg{width:100%;height:auto;display:block}
+.edge{fill:none;stroke:var(--line);stroke-width:2.5}
+.pulse{fill:none;stroke:url(#gp);stroke-width:3.5;stroke-linecap:round;stroke-dasharray:16 400;animation:run 3.2s linear infinite}
+.pulse.d2{animation-delay:-1s}.pulse.d3{animation-delay:-2s}
+@keyframes run{from{stroke-dashoffset:416}to{stroke-dashoffset:0}}
+.node rect{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+.node text{fill:var(--txt);font-size:13px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.node.ok rect{stroke:var(--teal)}.node.ia rect{stroke:var(--vio)}.node.hum rect{stroke:#f59e0b}
+.node .tag{font-size:10px;fill:var(--mut);font-weight:500}
+.flow figcaption{margin-top:10px;font-size:13px;color:var(--mut);text-align:center}
+/* chiffres */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin:60px 0 10px}
+.stat{text-align:center;padding:22px 10px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.stat b{display:block;font-size:38px;line-height:1.1}
+.stat span{color:var(--mut);font-size:14px}
+section{padding:72px 0}
+h2{font-size:clamp(26px,4vw,40px);line-height:1.15;margin:0 0 12px;letter-spacing:-.01em;text-align:center}
+.sub{max-width:660px;margin:0 auto 40px;text-align:center;color:var(--mut)}
+/* cartes */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.card{position:relative;padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--card);transition:transform .2s,border-color .2s,box-shadow .2s}
+.card:hover{transform:translateY(-5px);border-color:var(--teal);box-shadow:0 18px 40px rgba(45,212,191,.12)}
+.card .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:var(--bg2);border:1px solid var(--line);margin-bottom:14px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--mut);font-size:15px}
+/* visite */
+.tour{display:grid;grid-template-columns:260px 1fr;gap:22px;align-items:start}
+.tabs{display:flex;flex-direction:column;gap:8px}
+.tab{text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--txt);cursor:pointer;font:inherit}
+.tab b{display:block}.tab small{color:var(--mut)}
+.tab[aria-selected="true"]{border-color:var(--teal);background:linear-gradient(135deg,rgba(45,212,191,.14),rgba(168,85,247,.12))}
+.shot{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 24px 60px rgba(0,0,0,.3)}
+.shot .chrome{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+.shot .chrome i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.shot img{display:block;width:100%;height:auto;animation:fade .4s}
+@keyframes fade{from{opacity:0;transform:scale(1.015)}}
+.shot p{margin:0;padding:14px 18px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+/* garanties */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:center}
+.list{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.list li{display:flex;gap:12px}
+.list li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#05101f;font-weight:800;font-size:14px;margin-top:2px}
+.list b{display:block}
+.list span{color:var(--mut);font-size:15px}
+/* terminal */
+.term{background:#050810;border:1px solid var(--line);border-radius:16px;overflow:hidden;color:#d7e3ff;font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.term .top{display:flex;align-items:center;gap:6px;padding:10px 14px;background:#0b1224;border-bottom:1px solid #1b2745}
+.term .top i{width:10px;height:10px;border-radius:50%;background:#2a3858}
+.term .top button{margin-left:auto;background:none;border:1px solid #2a3858;color:#9fb2dc;border-radius:8px;padding:3px 10px;cursor:pointer;font:12px inherit}
+.term pre{margin:0;padding:18px;overflow-x:auto;white-space:pre}
+.c{color:#6b7fa8}.k{color:var(--teal)}
+.cur{display:inline-block;width:8px;height:15px;background:var(--teal);vertical-align:-2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.final{text-align:center;padding:84px 20px;margin:40px 0 0;border:1px solid var(--line);border-radius:28px;background:radial-gradient(60% 120% at 50% 0,rgba(59,130,246,.22),transparent 70%),var(--card)}
+footer{padding:36px 0 50px;text-align:center;color:var(--mut);font-size:14px}
+footer a{margin:0 8px}
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s,transform .7s}
+.reveal.in{opacity:1;transform:none}
+@media (max-width:860px){
+  .tour,.two{grid-template-columns:1fr}
+  .tabs{flex-direction:row;overflow-x:auto;padding-bottom:4px}.tab{flex:none;min-width:190px}
+  nav a.hide{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .reveal{opacity:1;transform:none}html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<header class="bar"><div class="wrap">
+  <a class="brand" href="#top" aria-label="Fluxonata, haut de page">
+    <svg viewBox="0 0 330 260" fill="none" stroke-width="52" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><linearGradient id="lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#3b82f6"/></linearGradient><linearGradient id="lb" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#5b5bf0"/></linearGradient></defs><path d="M73 30H140L232 122H296" stroke="url(#lt)"/><path d="M28 128H140" stroke="#6d66ff"/><path d="M73 230H140L232 154H296" stroke="url(#lb)"/></svg>
+    Fluxonata
+  </a>
+  <nav aria-label="Principal">
+    <a class="hide" href="#capacites">Capacités</a>
+    <a class="hide" href="#visite">Visite</a>
+    <a class="hide" href="#confiance">Confiance</a>
+    <a href="#demarrer">Démarrer</a>
+    <a href="https://github.com/auto-flux-ai/fluxonata">GitHub</a>
+    <button id="theme" type="button" aria-label="Changer de thème">◐</button>
+  </nav>
+</div></header>
+
+<main id="contenu">
+<div class="hero" id="top"><div class="wrap">
+  <span class="pill">Open source · Apache-2.0 · auto-hébergeable</span>
+  <h1>Automatisez vos procédures.<br><span class="g">Gardez la main sur tout.</span></h1>
+  <p class="lead">Dessinez un workflow, lancez-le en un clic, faites valider les étapes sensibles par un humain, et retrouvez chaque action dans un journal d'audit. Le tout sur <strong>votre</strong> infrastructure.</p>
+  <div class="cta">
+    <a class="btn main" href="#demarrer">Essayer en 2 minutes →</a>
+    <a class="btn" href="https://github.com/auto-flux-ai/fluxonata">Voir le code sur GitHub</a>
+  </div>
+  <div class="badges"><span>Django + React</span><span>PostgreSQL</span><span>Interface en français</span><span>WCAG 2.2 AA</span></div>
+
+  <figure class="flow reveal">
+    <svg viewBox="0 0 900 300" role="img" aria-label="Exemple de workflow : un incident est qualifié par l'IA, une décision oriente vers trois branches parallèles, un responsable approuve, puis un rapport est produit.">
+      <defs><linearGradient id="gp" x1="0" x2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+      <g>
+        <path class="edge" d="M110 150H190"/><path class="edge" d="M310 150H350"/>
+        <path class="edge" d="M350 150C390 150 390 60 440 60H500"/><path class="edge" d="M350 150H500"/><path class="edge" d="M350 150C390 150 390 240 440 240H500"/>
+        <path class="edge" d="M620 60C670 60 670 150 710 150"/><path class="edge" d="M620 150H710"/><path class="edge" d="M620 240C670 240 670 150 710 150"/>
+        <path class="edge" d="M810 150H830"/>
+        <path class="pulse" d="M110 150H190"/><path class="pulse d2" d="M310 150H350C390 150 390 60 440 60H500"/>
+        <path class="pulse d3" d="M310 150H350H500"/><path class="pulse d2" d="M310 150H350C390 150 390 240 440 240H500"/>
+        <path class="pulse" d="M620 60C670 60 670 150 710 150"/><path class="pulse d3" d="M620 240C670 240 670 150 710 150"/>
+      </g>
+      <g class="node"><rect x="20" y="128" width="90" height="44" rx="12"/><text x="65" y="150">Incident</text></g>
+      <g class="node ia"><rect x="190" y="124" width="120" height="52" rx="12"/><text x="250" y="144">Qualifier</text><text class="tag" x="250" y="162">skill IA relu</text></g>
+      <g class="node ok"><rect x="500" y="38" width="120" height="44" rx="12"/><text x="560" y="60">Communiquer</text></g>
+      <g class="node ok"><rect x="500" y="128" width="120" height="44" rx="12"/><text x="560" y="150">Diagnostiquer</text></g>
+      <g class="node hum"><rect x="500" y="212" width="120" height="56" rx="12"/><text x="560" y="233">Redémarrer</text><text class="tag" x="560" y="253">après approbation</text></g>
+      <g class="node ok"><rect x="710" y="124" width="100" height="52" rx="12"/><text x="760" y="144">Rapport</text><text class="tag" x="760" y="162">+ audit</text></g>
+      <circle cx="842" cy="150" r="12" fill="url(#gp)"/>
+    </svg>
+    <figcaption>Un scénario réel : branches parallèles, étape IA, validation humaine, traçabilité.</figcaption>
+  </figure>
+
+  <div class="stats">
+    <div class="stat"><b class="g" data-n="100">0</b><span>% auto-hébergé</span></div>
+    <div class="stat"><b class="g" data-n="11">0</b><span>types de champs de formulaire</span></div>
+    <div class="stat"><b class="g" data-n="3">0</b><span>niveaux d'autonomie pour l'IA</span></div>
+    <div class="stat"><b class="g" data-n="0">0</b><span>port à ouvrir pour un runner</span></div>
+  </div>
+</div></div>
+
+<section id="capacites"><div class="wrap">
+  <h2 class="reveal">Tout pour <span class="g">orchestrer sans enfermer</span></h2>
+  <p class="sub reveal">Chaque capacité est versionnée, relisible et auditable. Rien n'est une boîte noire.</p>
+  <div class="grid">
+    <div class="card reveal"><div class="ic">🧩</div><h3>Éditeur graphique</h3><p>Conditions, branches parallèles, boucles, sous-workflows, attentes et compensations. Une vue liste, 100 % clavier, est équivalente au canevas.</p></div>
+    <div class="card reveal"><div class="ic">📦</div><h3>Actions isolées</h3><p>Python, JavaScript, shell ou PowerShell dans un conteneur jetable : utilisateur non privilégié, disque en lecture seule, réseau coupé par défaut.</p></div>
+    <div class="card reveal"><div class="ic">✋</div><h3>Approbations humaines</h3><p>Une demande adressée à un groupe, contrôlée côté serveur, rédigée en Markdown, avec notifications par e-mail et temps d'attente visible.</p></div>
+    <div class="card reveal"><div class="ic">📝</div><h3>Formulaires et parcours</h3><p>Concevez un formulaire une fois, réutilisez-le partout. Des parcours guidés posent des questions puis enchaînent les étapes techniques.</p></div>
+    <div class="card reveal"><div class="ic">🛰️</div><h3>Runners distants</h3><p>Déployez des agents sur vos machines, comme des runners de CI. Ils appellent la plateforme : aucune ouverture de port entrante.</p></div>
+    <div class="card reveal"><div class="ic">🏛️</div><h3>Gouvernance</h3><p>Espaces, environnements dev / recette / prod, rôles, politiques versionnées et promotion vers la production avec revue.</p></div>
+    <div class="card reveal"><div class="ic">🔐</div><h3>Secrets protégés</h3><p>Coffre chiffré, injection à l'exécution, masquage dans les journaux, sorties réseau filtrées contre le SSRF, coffres externes.</p></div>
+    <div class="card reveal"><div class="ic">⏱️</div><h3>Déclencheurs</h3><p>Planifications avec fuseaux, webhooks signés, flux RSS ou continus, API REST documentée et jetons de service limités.</p></div>
+    <div class="card reveal"><div class="ic">🤖</div><h3>IA encadrée, facultative</h3><p>Brouillons de workflows, assistant de conversation, skills versionnés. Désactivée par défaut, mode local strict, toujours à relire.</p></div>
+  </div>
+</div></section>
+
+<section id="visite" style="background:var(--bg2)"><div class="wrap">
+  <h2 class="reveal">Visite <span class="g">guidée</span></h2>
+  <p class="sub reveal">Vrais écrans, données fictives. Cliquez pour explorer.</p>
+  <div class="tour reveal">
+    <div class="tabs" role="tablist" aria-label="Écrans de l'application" id="tabs"></div>
+    <figure class="shot" style="margin:0"><div class="chrome"><i></i><i></i><i></i></div><img id="shotimg" src="img/25-vitrine-schema.png" alt=""><p id="shotcap"></p></figure>
+  </div>
+</div></section>
+
+<section id="confiance"><div class="wrap two">
+  <div class="reveal">
+    <h2 style="text-align:left">Conçu pour qu'on puisse <span class="g">lui faire confiance</span></h2>
+    <p style="color:var(--mut)">Une plateforme qui exécute du code doit prouver sa rigueur. Voici ce qui est garanti par conception.</p>
+  </div>
+  <ul class="list reveal">
+    <li><div><b>Autorisation toujours côté serveur</b><span>Ni l'interface ni l'IA ne décident des droits.</span></div></li>
+    <li><div><b>Exécution durable</b><span>Reprise après panne, baux et jetons de barrière, livraison « au moins une fois ».</span></div></li>
+    <li><div><b>Journal d'audit</b><span>Qui a fait quoi, quand, sur quel espace, conservé de façon append-only.</span></div></li>
+    <li><div><b>Aucune action dans le process web</b><span>API, orchestrateur et workers sont des processus séparés.</span></div></li>
+    <li><div><b>Sauvegarde et restauration testées</b><span>PostgreSQL est la source de vérité, la reprise est éprouvée.</span></div></li>
+  </ul>
+</div></section>
+
+<section id="demarrer" style="background:var(--bg2)"><div class="wrap">
+  <h2 class="reveal">Lancez-le <span class="g">chez vous</span></h2>
+  <p class="sub reveal">Linux ou WSL2, Docker, Python 3.12+, Node 22+. Des comptes de démonstration sont fournis.</p>
+  <div class="term reveal" style="max-width:760px;margin:0 auto">
+    <div class="top"><i></i><i></i><i></i><button id="copy" type="button">Copier</button></div>
+<pre id="cmd"><span class="c"># 1. récupérer le code</span>
+git clone https://github.com/auto-flux-ai/fluxonata.git
+cd fluxonata
+
+<span class="c"># 2. tout démarrer : base, API, orchestrateur, worker, interface</span>
+scripts/dev-up.sh
+
+<span class="c"># 3. vérifier de bout en bout</span>
+scripts/smoke.sh
+
+<span class="k">→</span> http://127.0.0.1:5173  <span class="cur"></span></pre>
+  </div>
+  <p class="sub" style="margin-top:20px">Puis suivez le <a href="https://github.com/auto-flux-ai/fluxonata/blob/main/docs/FIRST_WORKFLOW.md"><strong>premier workflow en 5 minutes</strong></a> ou le <a href="https://github.com/auto-flux-ai/fluxonata/blob/main/docs/INSTALL.md"><strong>guide d'installation</strong></a>.</p>
+</div></section>
+
+<section><div class="wrap">
+  <div class="final reveal">
+    <h2>Prêt à reprendre la main sur vos automatisations ?</h2>
+    <p class="sub">Gratuit, ouvert, et hébergé chez vous. Une étoile aide beaucoup le projet.</p>
+    <div class="cta">
+      <a class="btn main" href="https://github.com/auto-flux-ai/fluxonata">★ Découvrir sur GitHub</a>
+      <a class="btn" href="https://github.com/auto-flux-ai/fluxonata/blob/main/docs/USER_GUIDE.md">Lire le guide d'utilisation</a>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <a href="https://github.com/auto-flux-ai/fluxonata">Code source</a>·<a href="https://github.com/auto-flux-ai/fluxonata/blob/main/docs/USER_GUIDE.md">Guide</a>·<a href="https://github.com/auto-flux-ai/fluxonata/blob/main/docs/INSTALL.md">Installation</a>·<a href="https://github.com/auto-flux-ai/fluxonata/blob/main/docs/API.md">API</a>·<a href="https://github.com/auto-flux-ai/fluxonata/blob/main/LICENSE">Licence Apache-2.0</a>
+  <p>Fluxonata — plateforme d'orchestration open source. Captures : données fictives.</p>
+</div></footer>
+
+<script>
+(function(){
+  var shots=[
+    ["25-vitrine-schema.png","Éditeur de workflows","Branches parallèles, sous-workflows, étapes IA.","Éditeur de workflows : un scénario d'incident avec branches parallèles et sous-workflows"],
+    ["03-catalogue.png","Catalogue","Des automatisations prêtes à lancer.","Catalogue d'automatisations"],
+    ["09-execution-en-attente-approbation.png","Suivi et approbation","Chaque étape se colore en direct.","Exécution en attente d'approbation humaine"],
+    ["31-assistant-ia-editeur.png","Assistant IA","Un brouillon à relire, jamais publié seul.","Assistant de conversation dans l'éditeur"],
+    ["45-formulaire-concepteur.png","Formulaires","Concevez une fois, réutilisez partout.","Concepteur de formulaires"],
+    ["30-runners.png","Runners","Des agents partagés ou dédiés à des espaces.","Gestion des runners"]
+  ];
+  var tabs=document.getElementById("tabs"),img=document.getElementById("shotimg"),cap=document.getElementById("shotcap"),btns=[];
+  function show(i){
+    img.src="img/"+shots[i][0];img.alt=shots[i][3];cap.textContent=shots[i][2];
+    btns.forEach(function(b,j){b.setAttribute("aria-selected",j===i?"true":"false");b.tabIndex=j===i?0:-1});
+  }
+  shots.forEach(function(s,i){
+    var b=document.createElement("button");b.type="button";b.className="tab";b.setAttribute("role","tab");
+    b.innerHTML="<b></b><small></small>";b.firstChild.textContent=s[1];b.lastChild.textContent=s[2];
+    b.onclick=function(){show(i);auto=false};
+    b.onkeydown=function(e){var n=e.key==="ArrowDown"||e.key==="ArrowRight"?1:e.key==="ArrowUp"||e.key==="ArrowLeft"?-1:0;
+      if(n){e.preventDefault();var k=(i+n+shots.length)%shots.length;show(k);btns[k].focus();auto=false}};
+    tabs.appendChild(b);btns.push(b);
+  });
+  var cur=0,auto=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+  show(0);
+  setInterval(function(){if(auto&&!document.hidden){cur=(cur+1)%shots.length;show(cur)}},5000);
+
+  // apparition au défilement
+  var els=document.querySelectorAll(".reveal");
+  if("IntersectionObserver" in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}})},{threshold:.12});
+    els.forEach(function(e){io.observe(e)});
+  }else els.forEach(function(e){e.classList.add("in")});
+
+  // compteurs
+  document.querySelectorAll("[data-n]").forEach(function(el){
+    var n=+el.dataset.n,t0=null;
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches||!n){el.textContent=n;return}
+    function step(t){t0=t0||t;var p=Math.min((t-t0)/1200,1);el.textContent=Math.round(n*p);if(p<1)requestAnimationFrame(step)}
+    requestAnimationFrame(step);
+  });
+
+  // copier
+  document.getElementById("copy").onclick=function(){
+    var txt=document.getElementById("cmd").innerText.replace(/\s*→.*$/s,"").trim(),b=this;
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){b.textContent="Copié ✓"},function(){b.textContent="Sélectionnez le texte"});
+    setTimeout(function(){b.textContent="Copier"},1800);
+  };
+
+  // thème
+  var root=document.documentElement;
+  try{var s=localStorage.getItem("fx-theme");if(s)root.dataset.theme=s}catch(e){}
+  document.getElementById("theme").onclick=function(){
+    var dark=root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme=dark?"light":"dark";
+    try{localStorage.setItem("fx-theme",root.dataset.theme)}catch(e){}
+  };
+})();
+</script>
+</body>
+</html>

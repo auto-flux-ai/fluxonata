@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Documentation : page de presentation de l'application (GitHub Pages)**
+
+- Documentation : page de presentation de l'application (GitHub Pages)
+
+## Modifications
+
 **Securite : paquets, webhooks, listes dynamiques, SFTP, TLS LDAP et MySQL, masquage des secrets, compte de base d'application**
 
 - Securite : constats moyens de l'audit (paquets, webhooks, listes dynamiques, SFTP, TLS LDAP/MySQL, masquage, MCP, reseau, compte PostgreSQL)
