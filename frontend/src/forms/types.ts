@@ -42,6 +42,8 @@ export interface FormField {
   available_label?: string;
   chosen_label?: string;
   source?: DataSource;
+  /** a sub-field of a control (drop-down or radio buttons): takes its options from this slot of the control, plugged by the form field */
+  options_from?: string;
   columns?: GridColumn[];
   layout?: Layout;
   /** conditions and what they change (see rules.ts and triggers/formrules.py) */
@@ -56,6 +58,8 @@ export interface FormField {
   control?: import("./controls").ControlRef;
   /** custom controls only: the whole value pre-filled from a web service (this form's own reading; the control carries none) */
   prefill?: import("./controls").ControlPrefill;
+  /** custom controls only: one reading of a service per slot of the control (each its own connection); the control carries none */
+  sources?: Record<string, DataSource>;
 }
 export interface FormSection { id?: string; title: string; description?: string; fields: FormField[] }
 export interface FormDefinition {

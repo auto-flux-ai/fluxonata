@@ -12,8 +12,8 @@ interface Answer { state: "pending" | "done" | "failed"; options?: { value: stri
 /** Dynamic lists of a workflow's input form: the server queues the lookup for its worker, we follow it until it is done. */
 export function workflowLookup(workspace: string, workflow: string, environment: string): LookupFn {
   const base = `/workspaces/${workspace}/workflows/${workflow}/form-lookup`;
-  return async (key, params, kind = "options") => {
-    const { id } = await api<{ id: string }>(`${base}/${key}/`, { json: { params, environment, kind } });
+  return async (key, params, kind = "options", slot) => {
+    const { id } = await api<{ id: string }>(`${base}/${key}/`, { json: { params, environment, kind, ...(slot ? { slot } : {}) } });
     for (let i = 0; i < 40; i++) {
       const r = await api<Answer>(`${base}/${key}/${id}/`);
       if (r.state === "done") return kind === "prefill" ? r.value : r.options ?? [];

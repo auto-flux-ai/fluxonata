@@ -66,6 +66,7 @@ FIELD_KEYS = {
     "compute",
     "control",
     "prefill",
+    "sources",
     "display",
     "available_label",
     "chosen_label",
@@ -128,6 +129,10 @@ def iter_sources(definition: dict):
         for name in ("source", "prefill"):
             if isinstance(f.get(name), dict):
                 yield f["key"], f[name]
+        if isinstance(f.get("sources"), dict):  # the readings plugged into the slots of a control: one connection each
+            for cfg in f["sources"].values():
+                if isinstance(cfg, dict):
+                    yield f["key"], cfg
 
 
 def data_fields(definition: dict):
@@ -473,8 +478,10 @@ def _check_kind_features(field: dict, path: str, kind: str, found: dict[str, str
         out.update(formcontrols.check_field(field, path))
         if "options" in field and not (found or out):  # options are read only when nothing else is wrong yet
             out.update(_check_choices(field, path))
-    elif "control" in field or "prefill" in field:
-        out[f"{path}.control"] = "Seul un contrôle personnalisé porte un contrôle et un remplissage par un service."
+    elif "control" in field or "prefill" in field or "sources" in field:
+        out[f"{path}.control"] = (
+            "Seul un contrôle personnalisé porte un contrôle, un remplissage et des sources par un service."
+        )
     out.update(_check_dual_list(field, path, kind))
     if kind in CHOICE_TYPES:
         out.update(_check_choices(field, path))
@@ -913,9 +920,23 @@ def _grid_problem(field: dict, value) -> str:
     return ""
 
 
+def _offered_control_problem(field: dict, value, offered: dict[str, set[str]]) -> str:
+    """Contrôle personnalisé d'un formulaire public : les valeurs prises dans une source (celle du champ, ou celle d'un emplacement)
+    doivent avoir été réellement proposées par ce service. Clé d'un emplacement : « champ:emplacement »."""
+    key = field["key"]
+    wrong = any(
+        v not in offered.get(f"{key}:{slot}", set()) for slot, v in formcontrols.slot_picks(field, value)
+    ) or any(v not in offered.get(key, set()) for v in formcontrols.control_picks(field, value))
+    return "Choix non proposé : rechargez la liste." if wrong else ""
+
+
 def _offered_problem(field: dict, value, offered: dict[str, set[str]] | None) -> str:
     """Liste dynamique d'un formulaire public : seule une valeur que le service a réellement proposée est acceptée (audit Z3-04)."""
-    if offered is None or not isinstance(field.get("source"), dict) or field["type"] not in CHOICE_TYPES:
+    if offered is None:
+        return ""
+    if field["type"] == "custom":
+        return _offered_control_problem(field, value, offered)
+    if not isinstance(field.get("source"), dict) or field["type"] not in CHOICE_TYPES:
         return ""
     picked = value if isinstance(value, list) else [value]
     allowed = offered.get(field["key"], set())

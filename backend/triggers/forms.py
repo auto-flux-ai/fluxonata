@@ -24,7 +24,7 @@ from tenancy.permissions import PUBLISH, RUN, VIEW, get_workspace
 from workflows import access
 from workflows.models import Workflow
 
-from . import formengine, lookups, shaping
+from . import formcontrols, formengine, lookups, shaping
 from .models import FormLookup, FormSubmission, PublicForm
 from .owner import owner_may_run
 
@@ -409,6 +409,16 @@ def _kind(request) -> str:
     return kind
 
 
+def _slot(request) -> str:
+    """The slot of a custom control whose options are asked ("" : the field's own source). A name that is not one is a 404."""
+    slot = request.data.get("slot", "") if isinstance(request.data, dict) else ""
+    if slot == "":
+        return ""
+    if not isinstance(slot, str) or not formcontrols.SLOT_RE.match(slot):
+        raise Http404()
+    return slot
+
+
 def _done(row) -> dict:
     return (
         {"state": "done", "value": row.options}
@@ -429,11 +439,12 @@ class PublicLookupView(APIView):
     def post(self, request, token, field, job=None):
         form = _open_form(token)
         kind = _kind(request)
-        source = None if job is not None else lookups.find_source(form, field, kind)
+        slot = _slot(request)
+        source = None if job is not None else lookups.find_source(form, field, kind, slot)
         if source is None:
             raise Http404()
         raw = request.data.get("params") if isinstance(request.data, dict) else None
-        job = lookups.enqueue(form, field, lookups.clean_params(raw, source.get("params", [])), kind)
+        job = lookups.enqueue(form, field, lookups.clean_params(raw, source.get("params", [])), kind, slot)
         if job is None:
             raise Throttled(detail="Trop de recherches en cours : réessayez dans un instant.")
         return Response({"id": str(job.pk)}, status=202)
@@ -476,7 +487,10 @@ class WorkflowLookupView(APIView):
     def post(self, request, workspace, slug, field, job=None):
         ws, version = self._version(request, workspace, slug)
         what = _kind(request)
-        source = None if job is not None else lookups.source_in((version.graph or {}).get("input_form"), field, what)
+        slot = _slot(request)
+        source = (
+            None if job is not None else lookups.source_in((version.graph or {}).get("input_form"), field, what, slot)
+        )
         if source is None:
             raise Http404()
         kind = request.data.get("environment", "test") if isinstance(request.data, dict) else "test"
@@ -485,7 +499,7 @@ class WorkflowLookupView(APIView):
             raise Http404()
         raw = request.data.get("params") if isinstance(request.data, dict) else None
         job = lookups.enqueue_for_version(
-            version, env, request.user, field, lookups.clean_params(raw, source.get("params", [])), what
+            version, env, request.user, field, lookups.clean_params(raw, source.get("params", [])), what, slot
         )
         if job is None:
             raise Throttled(detail="Trop de recherches en cours : réessayez dans un instant.")

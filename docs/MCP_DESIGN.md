@@ -57,6 +57,8 @@ Une demande en langage courant, sans invite, suffit donc aussi ; les invites don
 
 **Grosses listes dynamiques (2026-12-17).** Le topic `listes` du guide dit désormais que la lecture d'une liste est **coupée à 200 options sans erreur** (sans `sort`, les 200 premières ; avec `sort`, tout est lu puis coupé), et que la saisie d'une liste lue une seule fois ne filtre que ces 200. Il enseigne les deux solutions : le paramètre **`q`** (type `combobox` uniquement : `path: "/…?q={q}"`, `params: ["q"]`, appel refait 300 ms après la dernière frappe) et la liste **en deux temps** (un champ qui réduit, puis une liste qui en dépend). Le topic envoie l'exemple validé `form_source_search` (combobox, `q`, `in` et `fields` sur la lecture du cache de l'API store ; un test le lit sur la vraie réponse de la route), et `get_api_product` annonce les paramètres `q`, `fields` et `in` de cette route. Limite connue : le validateur de formulaires n'avertit pas si `q` est déclaré sur un champ qui n'est pas un `combobox` (il n'enverrait jamais la saisie) ; le guide le dit.
 
+**Emplacements de source des contrôles (2026-12-17, ADR 0047).** La rubrique `controles` enseigne les emplacements : un contrôle déclare `slots` (sans connexion ni chemin), un sous-champ `select`/`radio` s'y relie par `options_from`, et le champ du formulaire relie chaque emplacement à sa propre lecture dans `sources` (une connexion par emplacement). `add_control_to_form` accepte `field.sources` et refuse (rien n'est écrit) un emplacement non relié. Exemples validés : `examples.controls.slots` et `examples.form_control_slots`. Limite : pas de `q` dans un emplacement.
+
 ### 3 bis. Suivre les exécutions et demander un lancement (dev et recette)
 | Outil | Effet |
 |---|---|

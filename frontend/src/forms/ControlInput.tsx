@@ -45,6 +45,31 @@ function useServiceItems(key: string, source: DataSource | undefined, values: Ro
   return { ...state, waiting: enabled ? waiting : [] };
 }
 
+type SlotState = { items: ControlItem[]; loading: boolean; error: string; waiting: string[] };
+/** The options of every slot of a control: the form field plugs a reading of a service into each (its own connection), the server asks them
+ * one by one for the worker. A slot waits for the fields its path reads; a failing slot is empty with a message and never blocks the others. */
+function useSlots(key: string, sources: Record<string, DataSource> | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean) {
+  const names = Object.keys(sources ?? {});
+  const signature = JSON.stringify(names.map((n) => [n, paramsOf(sources?.[n]?.params, values), waitingFor(sources?.[n], values)]));
+  const [state, setState] = useState<Record<string, SlotState>>({});
+  useEffect(() => {
+    const plan = JSON.parse(signature) as [string, Record<string, string>, string[]][];
+    if (!lookup || !enabled || plan.length === 0) { setState({}); return; }
+    let live = true;
+    setState(Object.fromEntries(plan.map(([n, , wait]) => [n, { items: [], loading: wait.length === 0, error: "", waiting: wait }])));
+    const timer = window.setTimeout(() => {
+      for (const [n, params, wait] of plan) {
+        if (wait.length > 0) continue;
+        lookup(key, params, "options", n)
+          .then((r) => { if (live) setState((s) => ({ ...s, [n]: { items: r as ControlItem[], loading: false, error: "", waiting: [] } })); })
+          .catch((e: unknown) => { if (live) setState((s) => ({ ...s, [n]: { items: [], loading: false, error: e instanceof Error ? e.message : "La liste n'a pas pu être chargée.", waiting: [] } })); });
+      }
+    }, 300);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [key, signature, lookup, enabled]);
+  return state;
+}
+
 /** The whole value a service pre-fills the control with, while the person has not touched it; they may ask for it again. */
 function usePrefill(key: string, cfg: ControlPrefill | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean, value: unknown, fill: (v: unknown) => void, touched: { current: boolean }) {
   const params = JSON.stringify(paramsOf(cfg?.params, values));
@@ -87,7 +112,10 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
   const onChange = (v: unknown) => { touched.current = true; setValue(v); };
   const service = useServiceItems(field.key, field.source, values, lookup, allow.options);
   const prefill = usePrefill(field.key, field.prefill, values, lookup, allow.prefill, value, setValue, touched);
+  const slots = useSlots(field.key, field.sources, values, lookup, allow.options);
   if (!spec) return <p className="hint">Contrôle inconnu.</p>;
+  /** the sub-fields plugged into a slot get that slot's options (none until the service answered) */
+  const plug = (parts: FormField[]): FormField[] => parts.map((p) => (p.options_from ? { ...p, options: slots[p.options_from]?.items ?? [] } : p));
   const fixed = itemsOf(field);
   const allItems: ControlItem[] = regroup([...fixed, ...service.items.filter((o) => !fixed.some((f) => f.value === o.value))]);
   const status = (
@@ -98,11 +126,20 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
       {field.source && !lookup && <p className="hint">Options lues depuis {field.source.connection_from ? `la connexion choisie par « ${field.source.connection_from} »` : `« ${field.source.connection} »`} : elles sont chargées dans le formulaire publié.</p>}
       {field.prefill && !lookup && <p className="hint">Ce contrôle se remplit depuis « {field.prefill.connection} » dans le formulaire publié.</p>}
       {field.prefill && lookup && prefill.error && <p className="hint" role="status">{prefill.error}</p>}
+      {Object.entries(field.sources ?? {}).map(([name, src]) => {
+        const label = spec.slots?.[name]?.label || name;
+        const st = slots[name];
+        if (!lookup) return <p key={name} className="hint">« {label} » : options lues depuis « {src.connection || src.connection_from} » dans le formulaire publié.</p>;
+        if (!st) return null;
+        if (st.waiting.length > 0) return <p key={name} className="hint" role="status">« {label} » : les options apparaîtront quand « {st.waiting.join(", ")} » sera renseigné.</p>;
+        if (st.loading) return <p key={name} className="hint" role="status">« {label} » : chargement des options…</p>;
+        return st.error ? <p key={name} className="hint" role="status">« {label} » : {st.error}</p> : null;
+      })}
     </>
   );
   const render = (): ReactNode => {
   const formOf = (parts: FormField[], row: Row, set: (r: Row) => void, key: string, inline?: boolean) => {
-      const d = rowDefinition(parts);
+      const d = rowDefinition(plug(parts));
       return <DefinitionForm definition={d} values={row} onChange={set} errors={error ? validateDefinition(d, row) : {}} disabled={disabled} idPrefix={`${id}-${key}-`} inline={inline} />;
     };
     const form = (row: Row, set: (r: Row) => void, key: string) => formOf(spec.parts ?? [], row, set, key);
@@ -188,7 +225,7 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
               <div className="ctl-rowhead">
                 <button type="button" className="ctl-fold fb-ibtn" aria-expanded={!folded[i]} aria-controls={`${id}-body${i}`} aria-label={`${folded[i] ? "Déplier" : "Replier"} ${label.toLowerCase()} ${i + 1}`} title={folded[i] ? "Déplier" : "Replier"} onClick={() => toggleRow(i)}><FormIcon name="chevron" /></button>
                 <strong>{label} {i + 1}</strong>
-                {folded[i] && <span className="ctl-sum">{summaryOf(rowParts, r)}{error && Object.keys(validateDefinition(rowDefinition(rowParts), r)).length > 0 && <span className="ctl-sumerr" title="Cette ligne contient une erreur : dépliez-la"><FormIcon name="warn" size={14} /></span>}</span>}
+                {folded[i] && <span className="ctl-sum">{summaryOf(rowParts, r)}{error && Object.keys(validateDefinition(rowDefinition(plug(rowParts)), r)).length > 0 && <span className="ctl-sumerr" title="Cette ligne contient une erreur : dépliez-la"><FormIcon name="warn" size={14} /></span>}</span>}
                 {!disabled && (
                   <span className="ctl-rowtools">
                     <IconButton icon="up" label={`Monter ${label.toLowerCase()} ${i + 1}`} disabled={i === 0} onClick={() => swap(i, i - 1)} />

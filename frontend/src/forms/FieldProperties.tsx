@@ -31,10 +31,10 @@ function textToColumns(t: string): GridColumn[] {
   });
 }
 
-interface Props { field: FormField; earlier: FormField[]; /** fields a formula may read (a loop through a calculated value is refused) */ calcFields?: FormField[]; inputs: InputInfo[]; connections: string[]; onChange: (f: FormField) => void; /** a sub-field of a custom control: no workflow input, no dynamic list */ part?: boolean }
+interface Props { field: FormField; earlier: FormField[]; /** fields a formula may read (a loop through a calculated value is refused) */ calcFields?: FormField[]; inputs: InputInfo[]; connections: string[]; onChange: (f: FormField) => void; /** a sub-field of a custom control: no workflow input, no dynamic list */ part?: boolean; /** a sub-field of a control: the slots of that control (named places the form plugs a service into) */ slots?: Record<string, { label?: string }> }
 
 /** The properties of one field: what it asks, how it is bound to the workflow, its choices and when it is shown. */
-export function FieldProperties({ field, earlier, calcFields, inputs, connections, onChange, part }: Props) {
+export function FieldProperties({ field, earlier, calcFields, inputs, connections, onChange, part, slots }: Props) {
   const { workspace } = useApp();
   const published = useQuery({ queryKey: ["control-library-published", workspace.slug], enabled: field.type === "custom", queryFn: () => api<{ results: ControlCard[] }>(`/workspaces/${workspace.slug}/control-library/?published=1`) });
   const [rulesOpen, setRulesOpen] = useState<false | "rules" | "calc">(false);
@@ -50,6 +50,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
     const next: FormField = { ...field, type };
     delete next.min; delete next.max;
     if (type !== "checkbox_list") { delete next.display; delete next.available_label; delete next.chosen_label; }
+    if (type !== "select" && type !== "radio") delete next.options_from;
     if (!CHOICE_TYPES.includes(type)) { delete next.options; delete next.source; } else if (!next.options && !next.source) next.options = [{ value: "option-1", label: "Option 1" }];
     if (type === "datagrid") next.columns = field.columns ?? [{ key: "colonne1", label: "Colonne 1", type: "text" }]; else delete next.columns;
     onChange(next);
@@ -115,7 +116,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
         ) : (
           <select id="fp-type" value={field.type} onChange={(e) => setType(e.target.value as FieldType)}>{FIELD_TYPES.filter((t) => t.group !== "content" && (!part || PART_TYPES.includes(t.type))).map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</select>
         )}
-        {upgrade && <button type="button" className="rl-small" onClick={() => onChange({ ...fieldForControl(upgrade as Required<Pick<ControlCard, "slug" | "published">>, field.key), label: field.label, required: field.required, help: field.help, layout: field.layout, rules: field.rules, visible_if: field.visible_if, ...(field.options && upgrade.published?.spec.items_editable ? { options: field.options } : {}), ...(field.source && upgrade.published?.spec.dynamic ? { source: field.source } : {}), ...(field.prefill ? { prefill: field.prefill } : {}) })}><IconLabel icon="redo">{`Passer à la version ${upgrade.published?.version}`}</IconLabel></button>}
+        {upgrade && <button type="button" className="rl-small" onClick={() => onChange({ ...fieldForControl(upgrade as Required<Pick<ControlCard, "slug" | "published">>, field.key), label: field.label, required: field.required, help: field.help, layout: field.layout, rules: field.rules, visible_if: field.visible_if, ...(field.options && upgrade.published?.spec.items_editable ? { options: field.options } : {}), ...(field.source && upgrade.published?.spec.dynamic ? { source: field.source } : {}), ...(field.prefill ? { prefill: field.prefill } : {}), ...(field.sources && upgrade.published?.spec.slots ? { sources: field.sources } : {}) })}><IconLabel icon="redo">{`Passer à la version ${upgrade.published?.version}`}</IconLabel></button>}
       </div>
       <div className="field"><label htmlFor="fp-help">Aide sous le champ</label><input id="fp-help" value={field.help ?? ""} onChange={(e) => set({ help: e.target.value })} /></div>
       {["text", "textarea", "email", "number", "combobox"].includes(field.type) && <div className="field"><label htmlFor="fp-ph">Texte d'exemple</label><input id="fp-ph" value={field.placeholder ?? ""} onChange={(e) => set({ placeholder: e.target.value })} /></div>}
@@ -134,8 +135,14 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
           <legend><FormIcon name="link" size={14} /> Données depuis un service</legend>
           {field.source && <p className="fb-rsum" title={field.source.path}><strong>Options :</strong> {connectionLabel(field.source)} · <code>{field.source.path}</code></p>}
           {field.prefill && <p className="fb-rsum" title={field.prefill.path}><strong>Valeur préremplie :</strong> {field.prefill.connection || "(connexion ?)"} · <code>{field.prefill.path}</code></p>}
-          {!field.source && !field.prefill && <p className="hint">Aucun service : {field.control.spec.dynamic ? "options fixes du contrôle, valeur saisie." : "la valeur est saisie."}</p>}
-          <button type="button" onClick={() => setServiceOpen(true)} aria-haspopup="dialog"><IconLabel icon="link">{field.source || field.prefill ? "Gérer les données d'un service" : "Lire les données d'un service"}</IconLabel></button>
+          {Object.entries(field.control.spec.slots ?? {}).map(([name, slot]) => {
+            const src = field.sources?.[name];
+            return src
+              ? <p key={name} className="fb-rsum" title={src.path}><strong>{slot.label || name} :</strong> {connectionLabel(src)} · <code>{src.path}</code></p>
+              : <p key={name} className="field-error" role="alert"><FormIcon name="warn" size={14} /> « {slot.label || name} » : emplacement à relier à un service.</p>;
+          })}
+          {!field.source && !field.prefill && !field.control.spec.slots && <p className="hint">Aucun service : {field.control.spec.dynamic ? "options fixes du contrôle, valeur saisie." : "la valeur est saisie."}</p>}
+          <button type="button" onClick={() => setServiceOpen(true)} aria-haspopup="dialog"><IconLabel icon="link">{field.source || field.prefill || field.sources ? "Gérer les données d'un service" : "Lire les données d'un service"}</IconLabel></button>
           {serviceOpen && <ServiceOverlay field={field} connections={connections} onApply={onChange} onClose={() => setServiceOpen(false)} />}
         </fieldset>
       )}
@@ -143,7 +150,17 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
         <fieldset>
           <legend>Choix proposés</legend>
           {!part && <div className="field field-inline"><input id="fp-dyn" type="checkbox" checked={dynamic} onChange={(e) => { const n = { ...field }; if (e.target.checked) { delete n.options; n.source = { connection: connections[0] ?? "", path: "/" }; } else { delete n.source; n.options = [{ value: "option-1", label: "Option 1" }]; } onChange(n); }} /><label htmlFor="fp-dyn">Liste dynamique (alimentée par un service)</label></div>}
-          {!dynamic ? (
+          {part && (field.type === "select" || field.type === "radio") && Object.keys(slots ?? {}).length > 0 && (
+            <div className="field">
+              <label htmlFor="fp-from">Origine des options</label>
+              <select id="fp-from" value={field.options_from ?? ""} onChange={(e) => { const n = { ...field }; if (e.target.value) { delete n.options; n.options_from = e.target.value; } else { delete n.options_from; n.options = [{ value: "option-1", label: "Option 1" }]; } onChange(n); }}>
+                <option value="">Options fixes (écrites ici)</option>
+                {Object.entries(slots ?? {}).map(([name, s]) => <option key={name} value={name}>Emplacement « {s.label || name} » (lu par le formulaire)</option>)}
+              </select>
+              {field.options_from && <p className="hint">Le contrôle ne porte aucun appel : le formulaire qui l'utilise relie l'emplacement « {field.options_from} » à un service (sa propre connexion).</p>}
+            </div>
+          )}
+          {field.options_from ? null : !dynamic ? (
             <div className="field">
               <label htmlFor="fp-opts">Une option par ligne : valeur | libellé</label>
               <LinesField key={`${field.key}-opts`} id="fp-opts" rows={5} items={field.options} toText={optionsToText} fromText={textToOptions} onItems={(options) => set({ options })} />

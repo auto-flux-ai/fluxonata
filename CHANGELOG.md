@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Controles personnalises : emplacements de source (une connexion par emplacement), listes dynamiques dans les sous-champs**
+
+- Controles personnalises : emplacements de source (une connexion par emplacement), listes dynamiques dans les sous-champs
+- Controles personnalises : retire un nom de produit tiers du texte d'aide des emplacements
+
+## Modifications
+
 **API store : recherche côté serveur dans le cache (?q=, fields, in, chemins pointés) ; MCP : listes dynamiques de plus de 200 éléments, exemple de recherche**
 
 - MCP de conception : get_api_product et la rubrique api_store annoncent les parametres de recherche du cache (q, fields, in) ; test

@@ -63,6 +63,8 @@ interface Props {
   toolbarExtra?: React.ReactNode;
   /** designing the sub-fields of a custom control: one section, no workflow, no style (published controls may be nested) */
   control?: boolean;
+  /** designing a control: its slots (the sub-fields may take their options from one) */
+  slots?: Record<string, { label?: string }>;
   /** the control being designed: it is never offered in its own palette (a control cannot use itself) */
   selfSlug?: string;
 }
@@ -78,7 +80,7 @@ const HISTORY = 100;
 /** The form designer: a toolbar (undo, redo, add, views, validity), a palette, sections laid out on a 12-column grid, the
  * properties of a field, the style, the author's CSS and a live preview. It is shared by the form page and the workflow's
  * input-form tab; the caller keeps the definition and decides when it is saved. */
-export function DefinitionEditor({ def, onChange, edit, schema, connections, lookup, toolbarExtra, control, selfSlug }: Props) {
+export function DefinitionEditor({ def, onChange, edit, schema, connections, lookup, toolbarExtra, control, selfSlug, slots }: Props) {
   const { workspace } = useApp();
   const controls = useQuery({ queryKey: ["control-library-published", workspace.slug], queryFn: () => api<{ results: ControlCard[] }>(`/workspaces/${workspace.slug}/control-library/?published=1`) });
   const inputs = useMemo(() => inputsOf(schema), [schema]);
@@ -284,7 +286,7 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
             <h2>Propriétés</h2>
             {current ? (
               <fieldset disabled={!edit} style={{ border: 0, padding: 0, margin: 0 }}>
-                <FieldProperties key={`${si}-${fields.findIndex((x) => x.key === current.key)}`} field={current} earlier={earlier} calcFields={readable.calcFields} inputs={inputs} connections={connections} part={control}
+                <FieldProperties key={`${si}-${fields.findIndex((x) => x.key === current.key)}`} field={current} earlier={earlier} calcFields={readable.calcFields} inputs={inputs} connections={connections} part={control} slots={control ? slots : undefined}
                   onChange={(f) => { setFields(si, normalize(section.fields).map((x) => (x.key === current.key ? f : x))); if (f.key !== current.key) setSel({ s: si, key: f.key }); }} />
               </fieldset>
             ) : <p className="hint">Sélectionnez un champ pour le régler : libellé, type, liaison au workflow, choix, placement, règle d'affichage. Glissez-le sur la grille pour le déplacer.</p>}

@@ -14,7 +14,7 @@ import "./forms.css";
 
 /** Asks the server (which asks the service, through a connection) for the options of a dynamic list, or for the whole
  *  value a custom control is pre-filled with. */
-export type LookupFn = (fieldKey: string, params: Record<string, string>, kind?: "options" | "prefill") => Promise<unknown>;
+export type LookupFn = (fieldKey: string, params: Record<string, string>, kind?: "options" | "prefill", slot?: string) => Promise<unknown>;
 type Values = Record<string, unknown>;
 
 interface Props {
@@ -208,7 +208,8 @@ function useOptions(field: FormField, values: Values, search: string, lookup?: L
     }, 300);
     return () => window.clearTimeout(timer);
   }, [field.key, source, lookup, signature, waitKey]);
-  return { ...state, waiting };
+  // sans service, les options sont celles du champ À CET INSTANT (un sous-champ d'un contrôle les reçoit de son emplacement, après le premier affichage)
+  return source ? { ...state, waiting } : { options: field.options ?? [], loading: false, error: "", waiting };
 }
 
 interface FieldProps { idPrefix?: string; field: FormField; state?: State; value: unknown; values: Values; error?: string; disabled?: boolean; lookup?: LookupFn; onChange: (v: unknown) => void }

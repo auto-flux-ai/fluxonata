@@ -31,6 +31,12 @@ MODES = ("group", "repeat", "items", "choice")
 PART_TYPES = {"text", "textarea", "number", "email", "date", "select", "radio", "checkbox", "checkbox_list", "custom"}
 BLOCK_PARTS = {"heading", "paragraph", "divider"}
 MAX_PARTS, MAX_ROWS, MAX_ITEMS, MAX_DEPTH = 30, 50, 100, 3
+MAX_SLOTS = 10  # named places where the FORM plugs a reading of a service (one connection each) into the sub-fields of a control
+SLOT_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+SLOT_PARTS = {
+    "select",
+    "radio",
+}  # the sub-fields that may take their options from a slot (`options_from`): one value each
 MAX_TITLE = 60  # the title of a column of a dual list
 SPEC_KEYS = {
     "version",
@@ -46,6 +52,7 @@ SPEC_KEYS = {
     "totals",
     "placeholder",
     "dynamic",
+    "slots",
     "available_label",
     "chosen_label",
 }
@@ -76,9 +83,49 @@ ICON_RE = re.compile(r"^[A-Za-z0-9_]{1,40}$")
 VERSION_RE = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
 
 
+def _plain(part):
+    """A sub-field that takes its options from a slot has none of its own: for the engine it is a text, and the values the slot really
+    offered are checked apart (`slot_picks`)."""
+    if isinstance(part, dict) and "options_from" in part:
+        return {**{k: v for k, v in part.items() if k not in ("options_from", "options")}, "type": "text"}
+    return part
+
+
 def row_definition(parts: list) -> dict:
     """The parts of one line, as the small form the engine validates."""
-    return {"version": 1, "sections": [{"id": "row", "title": "Ligne", "fields": parts}]}
+    return {"version": 1, "sections": [{"id": "row", "title": "Ligne", "fields": [_plain(p) for p in parts]}]}
+
+
+def slot_keys(spec) -> dict[str, str]:
+    """{key of a sub-field: slot it takes its options from} over the shared sub-fields and those of the options."""
+    if not isinstance(spec, dict):
+        return {}
+    subs = [*spec.get("parts", []), *(p for o in spec.get("items", []) for p in (o or {}).get("parts", []))]
+    return {p["key"]: p["options_from"] for p in subs if isinstance(p, dict) and isinstance(p.get("options_from"), str)}
+
+
+def slot_picks(field: dict, value) -> list[tuple[str, str]]:
+    """(slot, value) of every sub-field of a control value that takes its options from a slot: what must have been offered."""
+    keys = slot_keys((field.get("control") or {}).get("spec"))
+    if not keys:
+        return []
+    rows = value if isinstance(value, list) else [value]
+    out = []
+    for row in rows:
+        if isinstance(row, dict):
+            out += [(slot, str(row[k])) for k, slot in keys.items() if row.get(k) not in (None, "")]
+    return out
+
+
+def control_picks(field: dict, value) -> list[str]:
+    """The values a control value picks among the options of the form field's own `source` (the fixed ones of the control apart)."""
+    spec = field["control"]["spec"]
+    if spec.get("mode") not in ("items", "choice") or not isinstance(field.get("source"), dict):
+        return []
+    fixed = {o["value"] for o in items_of(field)}
+    picked = value if isinstance(value, list) else [value]
+    raw = [p.get("value") if isinstance(p, dict) else p for p in picked]
+    return [str(v) for v in raw if v not in (None, "") and v not in fixed]
 
 
 def has_details(spec: dict) -> bool:
@@ -125,10 +172,13 @@ def _check_parts(parts, mode: str, path: str, *, key_reserved: bool) -> dict[str
         kind = part.get("type") if isinstance(part, dict) else None
         if not isinstance(part, dict) or (kind not in PART_TYPES and kind not in BLOCK_PARTS):
             out[f"{path}.{i}"] = "Type de sous-champ non permis (pas de liste dynamique ni de tableau)."
-        elif "source" in part or "prefill" in part:
+        elif "source" in part or "prefill" in part or "sources" in part:
             out[f"{path}.{i}"] = (
-                "Un sous-champ ne lit pas de service : seul le champ de premier niveau du formulaire le peut."
+                "Un sous-champ ne lit pas de service : seul le champ de premier niveau du formulaire le peut "
+                "(un sous-champ se relie à un emplacement du contrôle avec « options_from »)."
             )
+        elif isinstance(part.get("control"), dict) and (part["control"].get("spec") or {}).get("slots"):
+            out[f"{path}.{i}"] = "Un contrôle imbriqué n'a pas d'emplacement de source."
         elif key_reserved and part.get("key") == "value":
             out[f"{path}.{i}.key"] = "« value » est réservé au choix de la liste."
     return out
@@ -235,6 +285,39 @@ def _check_spec_display(spec: dict, mode: str, path: str) -> dict[str, str]:
     return out
 
 
+def _check_slots(spec: dict, path: str) -> dict[str, str]:
+    """The slots a control declares (named places the FORM fills with a reading of a service) and the sub-fields plugged into them."""
+    slots = spec.get("slots", {})
+    out: dict[str, str] = {}
+    if "slots" in spec and (
+        not isinstance(slots, dict)
+        or len(slots) > MAX_SLOTS
+        or not all(
+            isinstance(k, str)
+            and SLOT_RE.match(k)
+            and isinstance(v, dict)
+            and not set(v) - {"label"}
+            and _short(v.get("label", ""), 120)
+            for k, v in slots.items()
+        )
+    ):
+        return {
+            f"{path}.slots": f"{MAX_SLOTS} emplacements au plus : nom en minuscules (lettres, chiffres, _), libellé de 120 caractères au plus."
+        }
+    holders = [("parts", spec.get("parts", []))]
+    holders += [(f"items.{i}.parts", o.get("parts", [])) for i, o in enumerate(spec.get("items", []))]
+    for where, parts in holders:
+        for i, part in enumerate(parts):
+            if "options_from" not in part:
+                continue
+            at = f"{path}.{where}.{i}"
+            if part.get("type") not in SLOT_PARTS or "options" in part:
+                out[at] = "« options_from » : liste déroulante ou boutons radio, sans options propres."
+            elif part["options_from"] not in slots:
+                out[at] = f"Emplacement « {part['options_from']} » non déclaré dans les emplacements du contrôle."
+    return out
+
+
 def _check_spec_totals(spec: dict, mode: str, path: str, data: list) -> dict[str, str]:
     """Totals of a table of repeated rows: numeric columns, each once."""
     out: dict[str, str] = {}
@@ -330,6 +413,7 @@ def check_spec(spec, path: str = "spec", *, draft: bool = False) -> dict[str, st
         out[f"{path}.items"] = "Les choix ne concernent que la liste à cocher et le choix."
     data = [p for p in spec.get("parts", []) if p.get("type") not in BLOCK_PARTS]
     out.update(_check_spec_display(spec, mode, path))
+    out.update(_check_slots(spec, path))
     if "totals" in spec:
         out.update(_check_spec_totals(spec, mode, path, data))
     out.update(_check_spec_bounds(spec, mode, path))
@@ -361,6 +445,34 @@ def check_field(field: dict, path: str) -> dict[str, str]:
             out.update(_check_service(field["source"], SOURCE_KEYS, f"{path}.source"))
     if not out and "prefill" in field:
         out.update(_check_service(field["prefill"], PREFILL_KEYS, f"{path}.prefill"))
+    if not out:
+        out.update(_check_sources(field, spec, path))
+    return out
+
+
+def _check_sources(field: dict, spec: dict, path: str) -> dict[str, str]:
+    """The readings of services the form plugs into the slots of its control: one per slot, each its own connection. The control
+    carries none; a slot the form leaves empty is an error (nothing would be offered and nothing could be checked)."""
+    slots = spec.get("slots", {})
+    sources = field.get("sources")
+    if "sources" in field and not isinstance(sources, dict):
+        return {f"{path}.sources": "Une source par emplacement est attendue."}
+    sources = sources or {}
+    if not slots:
+        return {f"{path}.sources": "Ce contrôle n'a pas d'emplacement de source."} if sources else {}
+    out: dict[str, str] = {}
+    for name in sources:
+        if name not in slots:
+            out[f"{path}.sources.{name}"] = "Emplacement inconnu : il n'est pas déclaré par le contrôle."
+    for name in slots:
+        cfg = sources.get(name)
+        if cfg is None:
+            out[f"{path}.sources.{name}"] = "Emplacement non relié à une source de données."
+            continue
+        found = _check_service(cfg, SOURCE_KEYS, f"{path}.sources.{name}")
+        if not found and "q" in cfg.get("params", []):
+            found = {f"{path}.sources.{name}.params": "La recherche « q » n'est pas disponible pour un emplacement."}
+        out.update(found)
     return out
 
 

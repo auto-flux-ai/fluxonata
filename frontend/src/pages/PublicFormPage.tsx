@@ -39,8 +39,8 @@ export function PublicFormPage({ kind = "forms" }: { kind?: "forms" | "resume-fo
   const [trap, setTrap] = useState("");
   useEffect(() => { if (def.data?.schema) setValues(defaultsFor(def.data.schema)); }, [def.data]);
   // dynamic lists: the server queues the lookup for its worker, the page follows it until it is done
-  const lookup = useCallback<LookupFn>(async (key, params, kind = "options") => {
-    const { id } = await call<{ id: string }>("forms", `${token}/lookup/${key}/`, { params, kind });
+  const lookup = useCallback<LookupFn>(async (key, params, kind = "options", slot) => {
+    const { id } = await call<{ id: string }>("forms", `${token}/lookup/${key}/`, { params, kind, ...(slot ? { slot } : {}) });
     for (let i = 0; i < 40; i++) {
       const r = await call<LookupAnswer>("forms", `${token}/lookup/${key}/${id}/`);
       if (r.state === "done") return kind === "prefill" ? r.value : r.options ?? [];

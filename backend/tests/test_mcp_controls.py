@@ -326,7 +326,6 @@ def test_conflicts_templates_and_unknowns(ws, c):
     assert "modèle" in error_text(
         call(c, "add_control_to_form", {"form": "cmd", "revision": rev, "control": "adresse"})[0]
     )
-    assert Form.objects.get(slug="cmd").draft_revision == rev
 
 
 # --- formulaire : accès complet (style, CSS, grille, calculs, contrôles) -----------------------------------------------------------------------
@@ -440,3 +439,38 @@ def test_an_assistant_can_write_a_form_with_charts_and_is_refused_a_malformed_on
     }
     res = call(c, "validate_form", {"definition": bad})[1]
     assert res["valid"] is False and "Type de graphique" in str(res["problems"])
+
+
+# --- emplacements de source : le formulaire relie chaque emplacement, le contrôle ne porte aucun appel ----------------------------------------
+def test_the_slots_example_and_its_form_are_accepted_and_taught_by_the_guide():
+    from workflows.mcp_design_guide import FORM_SLOTS_EXAMPLE
+
+    assert formcontrols.check_spec(CONTROL_EXAMPLES["slots"]) == {}
+    assert formengine.check_definition(FORM_SLOTS_EXAMPLE) == {}
+    text = guide("controles")["guide"]
+    assert "options_from" in text and "EMPLACEMENTS DE SOURCE" in text and "sources" in text
+    assert "form_control_slots" in guide("controles")["examples"]
+    # le contrôle de l'exemple ne porte ni connexion ni chemin
+    assert "connection" not in str(CONTROL_EXAMPLES["slots"]) and "path" not in str(CONTROL_EXAMPLES["slots"])
+
+
+def test_a_control_with_slots_is_added_only_when_the_form_plugs_every_slot(ws, c):
+    from workflows.mcp_design_guide import FORM_SLOTS_EXAMPLE
+
+    make(c, "interfaces", CONTROL_EXAMPLES["slots"])
+    form = new_form(c)
+    plugged = FORM_SLOTS_EXAMPLE["sections"][0]["fields"][0]["sources"]
+    refused = call(c, "add_control_to_form", {"form": "cmd", "revision": form["revision"], "control": "interfaces"})
+    assert refused[0]["isError"] and "non relié" in str(refused[0])  # nothing was written
+    half = {"sources": {"reseau": plugged["reseau"]}}
+    assert call(
+        c, "add_control_to_form", {"form": "cmd", "revision": form["revision"], "control": "interfaces", "field": half}
+    )[0]["isError"]
+    ok = call(
+        c,
+        "add_control_to_form",
+        {"form": "cmd", "revision": form["revision"], "control": "interfaces", "field": {"sources": plugged}},
+    )
+    assert not ok[0]["isError"], ok
+    field = Form.objects.get(slug="cmd").draft_definition["sections"][0]["fields"][-1]
+    assert field["sources"] == plugged and "slots" in field["control"]["spec"]

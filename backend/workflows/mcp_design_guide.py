@@ -669,6 +669,72 @@ CONTROL_EXAMPLES = {
             },
         ],
     },
+    "slots": {
+        "version": 1,
+        "mode": "repeat",
+        "row_label": "Interface",
+        "add_label": "Ajouter une interface",
+        "slots": {"reseau": {"label": "Réseau"}, "vlan": {"label": "VLAN"}},
+        "parts": [
+            {"key": "nom", "label": "Nom", "type": "text", "required": True, "layout": {"row": 1, "col": 1, "span": 4}},
+            {
+                "key": "reseau",
+                "label": "Réseau",
+                "type": "select",
+                "options_from": "reseau",
+                "layout": {"row": 1, "col": 5, "span": 4},
+            },
+            {
+                "key": "vlan",
+                "label": "VLAN",
+                "type": "select",
+                "options_from": "vlan",
+                "layout": {"row": 1, "col": 9, "span": 4},
+            },
+        ],
+    },
+}
+
+# Un contrôle à emplacements : chaque emplacement est relié PAR LE FORMULAIRE à sa propre lecture d'un service (une connexion par emplacement).
+FORM_SLOTS_EXAMPLE = {
+    "version": 1,
+    "sections": [
+        {
+            "id": "s1",
+            "title": "Interfaces",
+            "fields": [
+                {
+                    "key": "interfaces",
+                    "type": "custom",
+                    "label": "Interfaces réseau",
+                    "control": {
+                        "ref": "interfaces",
+                        "version": "1.0.0",
+                        "name": "Interfaces",
+                        "icon": "custom",
+                        "spec": CONTROL_EXAMPLES["slots"],
+                    },
+                    "sources": {
+                        "reseau": {
+                            "connection": "vcenter",
+                            "path": "/api/networks",
+                            "items_path": "data.rows",
+                            "value_path": "id",
+                            "label_path": "name",
+                        },
+                        "vlan": {
+                            "connection": "netbox",
+                            "path": "/api/ipam/vlans/?site={site}",
+                            "params": ["site"],
+                            "items_path": "results",
+                            "value_path": "id",
+                            "label_path": "name",
+                        },
+                    },
+                }
+            ],
+        }
+    ],
 }
 _RAW_CSS = '.fb-field { margin-bottom: 8px; }\n[data-key="total"] { font-weight: 700; }'
 FORM_FULL_EXAMPLE = {
@@ -885,7 +951,7 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "graphiques": ("form_chart", "guided"),
     "tableaux_de_bord": ("dashboard",),
     "form": ("form", "form_full", "form_rules", "form_source"),
-    "controles": ("controls",),
+    "controles": ("controls", "form_control_slots"),
     "action": ("action",),
     "ansible": ("ansible_action", "other_nodes"),
     "skill": ("skill",),
@@ -1200,7 +1266,7 @@ def guide(topic: str, workspace=None) -> dict:
             "TOUT CE QU'UN FORMULAIRE SAIT FAIRE passe par `create_form` / `update_form` (définition complète, révision exigée) — voir `examples.form_full` : "
             "GRILLE : `layout` {row, col, span (1-12), height? (1-8)} sur chaque champ, sur 12 colonnes ; sans `layout`, un champ prend une ligne à lui sous les autres. "
             'VALEURS CALCULÉES : `compute` (champ text, textarea, number, date ou email) avec une formule qui lit les autres champs par `{clé}` — `{quantite} * {prix}` — et des fonctions (if, and, or, not, round, floor, ceil, abs, min, max, sum, avg, count…) ; `sum_col({lignes}, "total")` totalise une colonne d\'un contrôle à lignes répétées. '
-            'CONTRÔLE PERSONNALISÉ : champ {key, type:"custom", label, control:{ref, version, name, icon, spec}} ; préférez add_control_to_form qui recopie le bon `spec` (publié ou brouillon) et revalide tout ; réglages propres au champ : `required`, `help`, `rules`, `source` (si le contrôle est `dynamic`), `prefill`, `options` (si `items_editable`). '
+            'CONTRÔLE PERSONNALISÉ : champ {key, type:"custom", label, control:{ref, version, name, icon, spec}} ; préférez add_control_to_form qui recopie le bon `spec` (publié ou brouillon) et revalide tout ; réglages propres au champ : `required`, `help`, `rules`, `source` (si le contrôle est `dynamic`), `sources` (un par emplacement `slots` du contrôle), `prefill`, `options` (si `items_editable`). '
             "STYLE : `style` {accent: #rrggbb assez foncé pour du texte blanc (contraste 4,5), density: compact|normal|comfortable, display: standard|page|modern (standard : la carte habituelle ; page : le formulaire prend toute la largeur ; modern : une seule colonne, champs arrondis et aérés, style Bootstrap récent ; `layout` des champs ignoré en modern ; `side`, entier 0 à 40 : marge de chaque côté en % de la largeur, modern seulement), labels: top|left, radius: none|small|medium|large, width: narrow|medium|wide|full, sections: card|plain|line, button: left|center|right|full}. "
             'CSS : `css` (texte) ne règle que la MISE EN FORME à l\'intérieur du formulaire (`.fb-field`, `.fb-heading`, `[data-key="clé"]`, `&` pour la racine ; à l\'intérieur d\'un contrôle personnalisé : `[data-key="contrôle"] .ctl [data-key="sous-champ"] input` ; parties : `.ctl`, `.ctl-row`, `.ctl-rowhead`, `.ctl-item`, `.ctl-details`, `.ctl-fold`) ; pour DÉPLACER un élément : `transform: translateX(12px) translateY(-4px)` ou `order` (flex/grid) ; sont refusés `url()`, `@import`, `@font-face`, `position: fixed/absolute`, `z-index`, `!important`, `<`, l\'antislash et toute propriété hors mise en forme ; '
             "le serveur le réécrit sous forme normalisée (commentaires retirés) et renvoie la ligne en faute si une règle est refusée. "
@@ -1216,10 +1282,14 @@ def guide(topic: str, workspace=None) -> dict:
             "`items` : cases à cocher parmi `items` [{value, label, parts?, group?, disabled?}] ; chaque case cochée ouvre ses `parts` de détail ; `min`, `max`, `display` (`list`, `dropdown` ou `dual` : liste double, avec `available_label` / `chosen_label`) ; `items_editable: true` laisse le FORMULAIRE fixer les choix. "
             "`choice` : un seul choix parmi `items`, avec `display` `select`, `radio` ou `dropdown` ; chaque option peut ouvrir ses `parts` de détail ; la valeur est le `value` choisi, ou {value, …détails} s'il y a des détails. "
             "SOUS-CHAMPS (`parts`, 30 au plus) : champs ordinaires {key, label, type, required?, layout?, rules?, compute?, min?, max?, options?…} de type text, textarea, number, email, date, select, radio, checkbox, checkbox_list ou `custom` (un AUTRE contrôle imbriqué, 3 niveaux au plus ; jamais le contrôle lui-même, à aucun niveau : l'écriture est refusée : "
-            '{key, type:"custom", control:{ref, version, name, icon, spec}} — `ref`/`version` d\'un contrôle de list_controls, `spec` recopié) ; blocs de mise en page heading, paragraph, divider. Pas de liste dynamique ni de tableau dans un sous-champ. Dans `items` et `choice`, la clé `value` est réservée. '
+            "{key, type:\"custom\", control:{ref, version, name, icon, spec}} — `ref`/`version` d'un contrôle de list_controls, `spec` recopié) ; blocs de mise en page heading, paragraph, divider. Pas de liste dynamique ni de tableau dans un sous-champ : un sous-champ `select` ou `radio` peut en revanche prendre ses options d'un EMPLACEMENT du contrôle (`options_from`, voir plus bas). Dans `items` et `choice`, la clé `value` est réservée. "
             "Les sous-champs se placent sur la grille de 12 colonnes (`layout` {row, col, span, height?}), ont leurs règles (`rules`) et leurs valeurs calculées (`compute`), exactement comme les champs d'un formulaire. "
             "UN CONTRÔLE N'APPELLE JAMAIS UN SERVICE (il sert à plusieurs formulaires) : `dynamic: true` signifie que ses options sont fournies par le FORMULAIRE qui l'utilise, dont le champ porte alors `source` (liste dynamique, topic `listes`) ; "
             "le champ du formulaire peut aussi porter `prefill` {connection, path, value_path?, params?} pour pré-remplir tout le contrôle depuis un service. "
+            "EMPLACEMENTS DE SOURCE (listes alimentées par un service DANS les sous-champs, y compris dans des lignes répétées) : le contrôle déclare `slots` {nom: {label?}} (10 au plus ; nom en minuscules, chiffres et _ ; AUCUNE connexion ni chemin dans le contrôle) et un sous-champ `select` ou `radio` s'y relie avec `options_from: <nom>` (sans `options`). "
+            "Le FORMULAIRE qui utilise le contrôle relie CHAQUE emplacement à sa propre lecture : champ `sources` {nom: {connection, path, items_path?, value_path?, label_path?, params?…}} ; une connexion par emplacement (vCenter pour l'un, NetBox pour l'autre) ; un emplacement non relié, ou une source sans emplacement, est refusé. "
+            "Limites : pas de `q` (recherche à la frappe) dans un emplacement ; les `{champ}` du chemin sont des champs du formulaire, jamais des valeurs d'une ligne ; 200 options au plus par emplacement, coupées sans erreur ; un emplacement est lu UNE fois pour toutes les lignes. "
+            "Sur un formulaire public, une valeur qui n'a pas été réellement proposée par son emplacement est refusée (rechargement de la liste demandé) ; exemple validé : `examples.form_control_slots` (et `examples.controls.slots`). "
             "MÉTHODE : list_controls → get_control si l'un convient → sinon create_control → validate_control jusqu'à zéro problème → add_control_to_form (réglages du champ dans `field` : label, required, layout, rules, source, prefill…) → validate_form {definition, workflow?}. "
             "Dites dans votre réponse quels contrôles vous avez créés, lesquels restent à PUBLIER par une personne et pourquoi vous n'avez pas réutilisé un contrôle existant."
         ),
@@ -1262,6 +1332,7 @@ def guide(topic: str, workspace=None) -> dict:
         "form": FORM_EXAMPLE,
         "form_full": FORM_FULL_EXAMPLE,
         "controls": CONTROL_EXAMPLES,
+        "form_control_slots": FORM_SLOTS_EXAMPLE,
         "form_rules": FORM_RULES_EXAMPLE,
         "form_chart": FORM_CHART_EXAMPLE,
         "action": ACTION_EXAMPLE,

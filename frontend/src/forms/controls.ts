@@ -35,6 +35,8 @@ export interface ControlSpec {
   placeholder?: string;
   /** items / choice: the options are supplied by the form that uses the control (its field reads a service for them) */
   dynamic?: boolean;
+  /** named places the FORM fills with a reading of a service (`sources` of its field); a sub-field plugs into one with `options_from` */
+  slots?: Record<string, { label?: string }>;
   /** items shown as a dual list: the titles of its two columns (default: « Disponibles » / « Sélectionnés ») */
   available_label?: string;
   chosen_label?: string;

@@ -49,6 +49,7 @@ EXTRA_KEYS = {
     "visible_if",
     "rules",
     "source",
+    "sources",
     "prefill",
     "options",
     "default",
@@ -475,7 +476,7 @@ def write_tools(spec_for, obj, txt, tags, rev) -> dict:
                 "add_control_to_form",
                 "Ajouter un contrôle à un formulaire",
                 "Ajoute un contrôle de la bibliothèque (list_controls) à la fin d'une section du BROUILLON d'un formulaire (révision exigée). Publié : copie de sa dernière "
-                "version ; non publié : copie du brouillon (version 0.0.0, avec un avertissement). `field` : réglages du champ (label, required, layout, rules, source, prefill…).",
+                "version ; non publié : copie du brouillon (version 0.0.0, avec un avertissement). `field` : réglages du champ (label, required, layout, rules, source, sources, prefill…).",
                 {"form": SLUG, "revision": rev, "control": SLUG, "key": txt, "section": txt, "field": obj},
                 ["form", "revision", "control"],
             ),

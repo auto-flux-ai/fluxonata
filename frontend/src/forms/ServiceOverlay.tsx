@@ -21,30 +21,43 @@ const valid = (c: { connection: string; path: string; connection_from?: string; 
 export function ServiceOverlay({ field, connections, onApply, onClose }: Props) {
   const spec = field.control?.spec;
   const canOptions = Boolean(spec?.dynamic);
-  const [tab, setTab] = useState<"options" | "prefill">(canOptions ? "options" : "prefill");
+  const slotNames = Object.keys(spec?.slots ?? {});
+  const [tab, setTab] = useState<string>(canOptions ? "options" : slotNames[0] ? `slot:${slotNames[0]}` : "prefill");
   const [source, setSource] = useState<DataSource | undefined>(field.source);
+  const [sources, setSources] = useState<Record<string, DataSource>>(field.sources ?? {});
   const [prefill, setPrefill] = useState<ControlPrefill | undefined>(field.prefill);
   if (!spec) return null;
   const initial = { connection: connections[0] ?? "", path: "/" };
-  const ok = valid(source) && valid(prefill);
+  const slotsDone = slotNames.every((n) => sources[n] !== undefined && valid(sources[n]));
+  const ok = valid(source) && valid(prefill) && slotsDone;
   const apply = () => {
-    const { source: _s, prefill: _p, ...rest } = field;
-    onApply({ ...rest, ...(source ? { source: withChooser(source) } : {}), ...(prefill ? { prefill } : {}) });
+    const { source: _s, prefill: _p, sources: _m, ...rest } = field;
+    const plugged = Object.fromEntries(slotNames.map((n) => [n, withChooser(sources[n] as DataSource)]));
+    onApply({ ...rest, ...(source ? { source: withChooser(source) } : {}), ...(prefill ? { prefill } : {}), ...(slotNames.length > 0 ? { sources: plugged } : {}) });
     onClose();
   };
   const tabs = [
     ...(canOptions ? [{ id: "options", label: `Options${source ? " ✓" : ""}`, icon: "list2" as const }] : []),
+    ...slotNames.map((n) => ({ id: `slot:${n}`, label: `${spec?.slots?.[n]?.label || n}${sources[n] ? " ✓" : ""}`, icon: "link" as const })),
     { id: "prefill", label: `Valeur préremplie${prefill ? " ✓" : ""}`, icon: "wand" as const },
   ];
   return (
     <Overlay variant="modal" wide title={`Service — « ${field.label || field.key} »`} onClose={onClose}
       footer={<><button type="button" onClick={onClose}>Annuler</button><button type="button" className="primary" onClick={apply} disabled={!ok}>Appliquer</button></>}>
       <div className="sv-top">
-        <div className="cc-tabs"><ModeTabs label="Données du champ" active={tab} onChange={(t) => setTab(t as "options" | "prefill")} tabs={tabs} /></div>
+        <div className="cc-tabs"><ModeTabs label="Données du champ" active={tab} onChange={(t) => setTab(t)} tabs={tabs} /></div>
         <HelpTip label="Aide : données depuis un service">Propre à ce formulaire : le contrôle est réutilisable, chaque formulaire lit son propre service, par une connexion de l'espace (aucun secret côté navigateur). Rien n'est modifié avant « Appliquer ».</HelpTip>
-        {!ok && <span role="alert" className="field-error sv-bad"><FormIcon name="warn" size={14} /> Connexion et chemin (« / … ») requis</span>}
+        {!ok && <span role="alert" className="field-error sv-bad"><FormIcon name="warn" size={14} /> {slotsDone ? "Connexion et chemin (« / … ») requis" : "Reliez chaque emplacement à un service (connexion et chemin « / … »)"}</span>}
       </div>
-      {tab === "options" && canOptions ? (
+      {tab.startsWith("slot:") && slotNames.includes(tab.slice(5)) ? (
+        <div className="sv-pane">
+          <p className="hint">Emplacement « {spec.slots?.[tab.slice(5)]?.label || tab.slice(5)} » : lu par sa propre connexion (une connexion par emplacement). Les valeurs choisies sont comparées à ce que le service a réellement proposé.</p>
+          <div className="sv-cols">
+            <ServiceReading idPrefix={`fp-slot-${tab.slice(5)}`} kind="options" value={sources[tab.slice(5)] ?? { ...initial }} connections={connections} onChange={(v) => setSources((m) => ({ ...m, [tab.slice(5)]: v as DataSource }))} />
+            <ServiceTry kind="options" spec={CHOICE_SPEC} config={sources[tab.slice(5)] ?? { ...initial }} />
+          </div>
+        </div>
+      ) : tab === "options" && canOptions ? (
         <div className="sv-pane">
           <div className="sv-switch field field-inline"><input id="fp-src-on" type="checkbox" checked={Boolean(source)} onChange={(e) => setSource(e.target.checked ? { ...initial } : undefined)} /><label htmlFor="fp-src-on">Options lues depuis un service</label>
             <HelpTip label="Aide : options">En plus des options fixes du contrôle. Les valeurs reçues d'un service ne sont contrôlées que dans leur forme : le workflow doit les traiter comme non vérifiées.</HelpTip></div>

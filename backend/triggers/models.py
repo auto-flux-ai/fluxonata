@@ -147,6 +147,8 @@ class FormLookup(models.Model):
     field_key = models.CharField(max_length=64)
     # "options": the choices of a dynamic list · "prefill": the whole value of a custom control (`options` then holds that value)
     kind = models.CharField(max_length=8, default="options")
+    # the slot of a custom control whose reading of a service this is ("" : the field's own `source` or `prefill`)
+    slot = models.CharField(max_length=32, blank=True, default="")
     params = models.JSONField(default=dict)
     params_hash = models.CharField(max_length=64, db_index=True)
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.QUEUED, db_index=True)

@@ -420,6 +420,8 @@ Dans la **même fenêtre** que les conditions (bouton « Ajouter des conditions 
 
 ![La bibliothèque des contrôles personnalisés](img/46-controles-personnalises.png)
 
+**Listes alimentées par un service dans un contrôle (emplacements).** Dans l'onglet des options d'un contrôle, « Emplacements de source » déclare des places nommées (par exemple `reseau`, `vlan`). Un sous-champ liste déroulante ou boutons radio choisit « Origine des options » : un emplacement. Le contrôle ne contient aucun appel : dans le formulaire qui l'utilise, « Gérer les données d'un service » propose un onglet par emplacement, chacun avec sa connexion (vCenter pour l'un, NetBox pour l'autre). Sur un formulaire public, une valeur que le service n'a pas proposée est refusée. Pas de recherche à la frappe dans un emplacement.
+
 **Bibliothèques → Contrôles** : on y construit ses propres contrôles, réutilisables dans tous les formulaires. Un contrôle réunit plusieurs champs en un seul ; quatre types (cartes à icônes) :
 - **Groupe** : des champs réunis (adresse, personne, période…). La valeur remise au workflow est un **objet**.
 - **Lignes répétées** : le même groupe de champs répété (lignes de commande, invités…), avec un minimum, un maximum, le titre d'une ligne et le texte du bouton d'ajout. La valeur est une **liste d'objets** ; une ligne vide est ignorée. Chaque ligne a une icône **Dupliquer** : elle ajoute une ligne juste en dessous avec les mêmes valeurs saisies (sous-contrôles compris) ; les deux lignes sont ensuite indépendantes, et l'icône est grisée au maximum de lignes. Un contrôle publié de la bibliothèque peut être ajouté à une ligne comme **sous-contrôle** (palette « Contrôles personnalisés » du concepteur).

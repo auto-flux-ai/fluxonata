@@ -10,6 +10,18 @@ import { DocsPanel } from "./DocsPanel";
 import { OptionsEditor } from "./OptionsDesigner";
 import { TableDesigner } from "./TableDesigner";
 
+/** « nom | libellé », une ligne par emplacement : noms en minuscules (lettres, chiffres, _), dix au plus ; vide : aucun emplacement. */
+const slotsFromText = (text: string): Record<string, { label?: string }> | undefined => {
+  const out: Record<string, { label?: string }> = {};
+  for (const line of text.split("\n")) {
+    const at = line.indexOf("|");
+    const name = (at < 0 ? line : line.slice(0, at)).trim();
+    const label = at < 0 ? "" : line.slice(at + 1).trim();
+    if (/^[a-z][a-z0-9_]{0,31}$/.test(name) && Object.keys(out).length < 10) out[name] = label ? { label } : {};
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
 export type Cfg = Omit<ControlSpec, "parts">;
 export interface Meta { name: string; description: string; icon: string; folder: string; tags: string[] }
 type Section = "general" | "docs" | "options" | "rows" | "fields";
@@ -133,6 +145,12 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
                     </div>
                   )}
                   {cfg.mode === "items" && <Switch id="cs-ed" checked={Boolean(cfg.items_editable)} onChange={(v) => patch({ items_editable: v ? true : undefined, ...(v ? { dynamic: undefined } : {}) })} label="Liste modifiable par le formulaire" help="Le concepteur du formulaire qui utilise ce contrôle peut changer la liste d'options (les options fixes servent alors de valeurs par défaut)." />}
+                  <div className="field">
+                    <label htmlFor="cs-slots">Emplacements de source (un par ligne : nom | libellé)</label>
+                    <textarea id="cs-slots" rows={3} disabled={!edit} defaultValue={Object.entries(cfg.slots ?? {}).map(([n, s]) => (s.label ? `${n} | ${s.label}` : n)).join("\n")} placeholder={"reseau | Réseau\ndatastore | Datastore"}
+                      onChange={(e) => patch({ slots: slotsFromText(e.target.value) })} />
+                    <p className="hint">Des listes dont le formulaire fournit les options : un sous-champ s'y relie (« Origine des options »), et chaque formulaire relie chaque emplacement à son propre service, par sa propre connexion. Le contrôle ne porte aucun appel.</p>
+                  </div>
                   <Switch id="cs-dyn" checked={Boolean(cfg.dynamic)} onChange={(v) => patch({ dynamic: v ? true : undefined, ...(v ? { items_editable: undefined } : {}) })} label="Options fournies par le formulaire" help="Le contrôle ne porte aucun appel d'API : chaque formulaire qui l'utilise peut lire son propre service pour fournir les options (réglages du champ, « Données depuis un service »)." />
                 </Card>
               </div>
@@ -169,7 +187,7 @@ export function ControlDesigner({ slug, meta, cfg, row, edit, problems, onMeta, 
               subtitle={listy ? "On dessine une seule fois l'option et ses enfants : toutes les options de la liste en sont la répétition, avec leurs propres valeurs." : "Les champs réunis par ce contrôle, avec leurs conditions, règles et calculs."}>
               {listy && <p className="cd-root" role="note"><FormIcon name={cfg.mode === "items" ? "boxes" : "list2"} size={18} /> <strong>Une option</strong> (libellé et valeur) <span className="cd-root-a">ouvre ces champs enfants :</span></p>}
               {table && <p><button type="button" onClick={() => setAdvanced(false)}><IconLabel icon="datagrid">Retour à l'éditeur de colonnes</IconLabel></button></p>}
-              <div className={`cd-editor${listy ? " cd-children" : ""}`}><DefinitionEditor control selfSlug={slug} def={row} onChange={onRow} edit={edit} schema={undefined} connections={[]} /></div>
+              <div className={`cd-editor${listy ? " cd-children" : ""}`}><DefinitionEditor control slots={cfg.slots} selfSlug={slug} def={row} onChange={onRow} edit={edit} schema={undefined} connections={[]} /></div>
             </Panel>
           )}
         </fieldset>

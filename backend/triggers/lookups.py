@@ -47,9 +47,9 @@ def clean_params(raw, allowed: list[str]) -> dict[str, str]:
 KINDS = ("options", "prefill")
 
 
-def find_source(form, field_key: str, kind: str = "options") -> dict | None:
+def find_source(form, field_key: str, kind: str = "options", slot: str = "") -> dict | None:
     """The data source of a field of a public form (its published definition)."""
-    return source_in(form.published_definition, field_key, kind)
+    return source_in(form.published_definition, field_key, kind, slot)
 
 
 def field_in(definition, field_key: str) -> dict | None:
@@ -70,22 +70,30 @@ def detail_keys(field: dict | None) -> list[str]:
     ][:50]
 
 
-def source_in(definition, field_key: str, kind: str = "options") -> dict | None:
+def source_in(definition, field_key: str, kind: str = "options", slot: str = "") -> dict | None:
     """Where a field of a form gets its data: a dynamic list has a `source`; a custom control field may have a `source` (its options,
-    if the control accepts them) and a `prefill` (its whole value). The reading is the form field's: the control carries none."""
+    if the control accepts them), `sources` (one reading per slot of the control, each its own connection) and a `prefill` (its whole
+    value). The reading is the form field's: the control carries none."""
     f = field_in(definition, field_key)
     if f is None:
         return None
+    if slot:
+        found = (f.get("sources") or {}).get(slot) if kind == "options" and f.get("type") == "custom" else None
+        return found if isinstance(found, dict) else None
     found = (
         f.get("source") if kind == "options" else (f.get("prefill") if f.get("type") in ("custom", "chart") else None)
     )
     return found if isinstance(found, dict) else None
 
 
-def enqueue(form, field_key: str, params: dict, kind: str = "options") -> FormLookup | None:
+def _digest(*parts) -> str:
+    return hashlib.sha256(json.dumps(list(parts), sort_keys=True).encode()).hexdigest()
+
+
+def enqueue(form, field_key: str, params: dict, kind: str = "options", slot: str = "") -> FormLookup | None:
     """The lookup to follow: a recent identical one when there is one, else a new queued one. None when the queue of
     this form is full (the caller answers 429)."""
-    digest = hashlib.sha256(json.dumps([field_key, params, kind], sort_keys=True).encode()).hexdigest()
+    digest = _digest(field_key, params, kind, slot) if slot else _digest(field_key, params, kind)
     now = timezone.now()
     recent = (
         form.lookups.filter(params_hash=digest, created_at__gte=now - CACHE_FOR)
@@ -97,15 +105,21 @@ def enqueue(form, field_key: str, params: dict, kind: str = "options") -> FormLo
         return recent
     if form.lookups.filter(status=FormLookup.Status.QUEUED).count() >= MAX_QUEUED_PER_FORM:
         return None
-    return FormLookup.objects.create(form=form, field_key=field_key, params=params, params_hash=digest, kind=kind)
+    return FormLookup.objects.create(
+        form=form, field_key=field_key, params=params, params_hash=digest, kind=kind, slot=slot
+    )
 
 
 def enqueue_for_version(
-    version, environment, user, field_key: str, params: dict, kind: str = "options"
+    version, environment, user, field_key: str, params: dict, kind: str = "options", slot: str = ""
 ) -> FormLookup | None:
     """Same for a signed-in person launching a workflow: a recent identical lookup (same version, same environment)
     is reused whoever asked, since the options come from the designer's path and not from the person."""
-    digest = hashlib.sha256(json.dumps([field_key, params, environment.pk, kind], sort_keys=True).encode()).hexdigest()
+    digest = (
+        _digest(field_key, params, environment.pk, kind, slot)
+        if slot
+        else _digest(field_key, params, environment.pk, kind)
+    )
     rows = FormLookup.objects.filter(workflow_version=version)
     recent = (
         rows.filter(params_hash=digest, created_at__gte=timezone.now() - CACHE_FOR)
@@ -125,6 +139,7 @@ def enqueue_for_version(
         params=params,
         params_hash=digest,
         kind=kind,
+        slot=slot,
     )
 
 
@@ -290,16 +305,15 @@ def fetch_body(workspace_id, environment_id, source: dict, params: dict):
 
 def run_lookup(lookup: FormLookup) -> None:
     definition, workspace_id, environment_id = _context(lookup)
-    source = source_in(definition, lookup.field_key, lookup.kind)
+    source = source_in(definition, lookup.field_key, lookup.kind, lookup.slot)
     if source is None:
         raise ValueError("gone")
     body = fetch_body(workspace_id, environment_id, source, lookup.params)
     if lookup.kind == "prefill":
         lookup.options = to_value(body, source, field_in(definition, lookup.field_key) or {})
     else:
-        lookup.options = to_options(
-            body, source, keys=detail_keys(field_in(definition, lookup.field_key)), params=lookup.params
-        )
+        keys = [] if lookup.slot else detail_keys(field_in(definition, lookup.field_key))  # a slot offers plain choices
+        lookup.options = to_options(body, source, keys=keys, params=lookup.params)
 
 
 def claim_next(worker_id: str) -> FormLookup | None:
@@ -350,11 +364,12 @@ def offered_values(form) -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     rows = form.lookups.filter(
         status=FormLookup.Status.DONE, kind="options", created_at__gte=timezone.now() - OFFER_FOR
-    ).only("field_key", "options")
+    ).only("field_key", "slot", "options")
     for row in rows:
+        name = f"{row.field_key}:{row.slot}" if row.slot else row.field_key
         for opt in row.options or []:
             if isinstance(opt, dict) and "value" in opt:
-                out.setdefault(row.field_key, set()).add(str(opt["value"]))
+                out.setdefault(name, set()).add(str(opt["value"]))
     return out
 
 
