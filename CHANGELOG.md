@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**API store : lecture du cache par GET ; MCP : outils de lecture de l'API store**
+
+- API store : lecture du cache d'un workflow par GET (clé de souscription) ; MCP de conception : outils de lecture list_api_products et get_api_product, rubrique api_store
+
+## Modifications
+
 **Fenêtre de widget : champs contenus dans leur colonne ; exécutions planifiées masquées par défaut (filtre Origine)**
 
 - Fenetre de widget : les champs de la colonne gauche ne debordent plus sous l'apercu (colonne de grille minmax(0,1fr))

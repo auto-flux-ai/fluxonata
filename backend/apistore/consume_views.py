@@ -64,6 +64,27 @@ class InvokeView(ConsumerView):
 
 
 @extend_schema(exclude=True)
+class CacheReadView(ConsumerView):
+    """Dernier résultat publié par un workflow du produit dans le cache nommé : lecture seule, rien n'est lancé."""
+
+    def get(self, request, workspace, product, workflow):
+        try:
+            key = _key_from(request)
+            sub = key.subscription
+            if sub.product.slug != product or sub.product.workspace.slug != workspace:
+                raise service.Refused(404, "forbidden", "Ce workflow n'appartient pas à ce produit.")
+            env = request.query_params.get("environment", "")
+            if env not in ("dev", "test", "prod"):
+                raise service.Refused(400, "invalid", "Paramètre « environment » attendu : dev, test ou prod.")
+            body = service.read_cache(key, workflow, env)
+        except service.Refused as exc:
+            return _refusal(exc)
+        response = Response(body)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+@extend_schema(exclude=True)
 class RunStatusView(ConsumerView):
     """État et résultat d'une exécution, limités à celles de la souscription de la clé."""
 

@@ -81,6 +81,8 @@ READ_TOOLS = {
     "list_dashboards",
     "get_dashboard",
     "validate_dashboard",
+    "list_api_products",
+    "get_api_product",
 }
 
 
@@ -297,6 +299,8 @@ def test_no_tool_output_ever_contains_a_secret(ws, world):
         ("list_dashboards", {}),
         ("get_dashboard", {"slug": "absent"}),
         ("validate_dashboard", {"definition": {"name": "x", "widgets": []}}),
+        ("list_api_products", {}),
+        ("get_api_product", {"slug": "absent"}),
     ]
     assert {n for n, _ in calls} == READ_TOOLS  # aucun outil oublié
     for name, args in calls:

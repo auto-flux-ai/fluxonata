@@ -3,6 +3,8 @@
 Constaté avec Claude Code réel : sans ce guide, l'assistant devine ces formats d'après les messages d'erreur du serveur. Les exemples ci-dessous
 sont VALIDÉS par les vrais contrôles dans `tests/test_mcp_design_guide.py` (ils ne peuvent pas dériver) ; les listes de types viennent du code."""
 
+from django.conf import settings
+
 from triggers import formcss, formengine
 
 from .expressions import FUNCS, SPECIAL
@@ -840,6 +842,7 @@ TOPIC_SUMMARY = {
     "flux": "flux RSS / Atom : étape `feed`, filtre d'éléments, déclencheurs de flux et de flux continu",
     "httppublic": "étape `http_public` : appeler un service SANS authentification (aucune connexion)",
     "session_cookie": "API à session par cookie (service SOAP /sdk…) : `cookie_jar` de l'étape `http`, jar partagé ou nommé",
+    "api_store": "API store (si activé) : produits qui exposent des workflows à des consommateurs externes par clé, plans, lecture du cache ; lecture seule ici",
 }
 TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les autres ne sont pas envoyés)
     "workflow": ("workflow", "branching", "other_nodes", "error_handling"),
@@ -863,6 +866,7 @@ TOPIC_EXAMPLES = {  # les exemples validés qui accompagnent une rubrique (les a
     "flux": ("other_nodes",),
     "httppublic": ("other_nodes",),
     "session_cookie": ("cookie_session",),
+    "api_store": (),
 }
 
 TOPICS = tuple(TOPIC_SUMMARY)
@@ -920,6 +924,15 @@ CHART_GUIDE = (
     "RENDU : graphique SVG dessiné par l'interface, avec légende, infobulle sur chaque marque, un lien « Voir les données » (le même contenu en tableau, lisible au clavier et par un lecteur d'écran) ; aucun script, aucun HTML venant des données. "
     "VALIDATION : `validate_form` / `create_form` / `update_form` refusent un graphique mal formé (type inconnu, trop de colonnes ou de lignes, valeur imbriquée, option hors de son type). Le texte des étiquettes est du texte simple. "
     "Un graphique est un bloc : il ne peut pas être placé dans un contrôle personnalisé (sous-champs), et les règles de condition peuvent seulement le montrer ou le masquer."
+)
+API_STORE_GUIDE = (
+    "API STORE (extension activée dans cet espace) : des PRODUITS exposent des workflows publiés à des consommateurs externes. Un consommateur souscrit à un PLAN (quotas par minute et par jour, environnements autorisés, approbation) "
+    "et reçoit une CLÉ (`Authorization: Bearer fxs_…`) ; les workflows s'exécutent sous un compte de service choisi par un administrateur. Trois routes par produit : lancer un workflow (POST, asynchrone, `Idempotency-Key` facultative), "
+    "suivre une exécution (GET, état et sorties), et LIRE LE DERNIER RÉSULTAT EN CACHE d'un workflow (GET `…/workflows/<workflow>/cache/?environment=…`, sans rien lancer). "
+    "Le cache se remplit quand le workflow a une `cache_key` : typiquement un relevé PLANIFIÉ (inventaire d'une infrastructure) dont on expose la lecture ; une entrée sensible n'est jamais servie par ce chemin. "
+    "OUTILS (lecture seule) : `list_api_products` (produits, workflows exposés, plans) et `get_api_product` (routes, paramètres, exemples, erreurs). "
+    "VOUS NE POUVEZ PAS : créer, modifier ou supprimer un produit, un plan, une souscription ou une clé, ni lire une clé : c'est à une personne, dans l'interface « API store ». "
+    "Pour qu'un workflow ou un formulaire consomme un produit, dites à la personne quelle connexion HTTP créer (hôte du produit, clé de souscription en secret) ; ne mettez jamais une clé dans un graphe."
 )
 COOKIE_GUIDE = (
     "SESSION PAR COOKIE : une API qui ouvre une session par cookie (un service SOAP sur `/sdk` : `Login` renvoie `Set-Cookie: soap_session=…`, tous les appels suivants doivent le renvoyer, sinon ils sont anonymes) se lit avec des étapes `http` qui portent le champ `cookie_jar`. "
@@ -1232,6 +1245,8 @@ def guide(topic: str, workspace=None) -> dict:
     sections["flux"] = _feed_guide()
     sections["httppublic"] = HTTP_PUBLIC_GUIDE
     sections["session_cookie"] = COOKIE_GUIDE
+    if "apistore" in settings.INSTALLED_APPS:
+        sections["api_store"] = API_STORE_GUIDE
     if topic == "index":
         return {
             "topic": "index",

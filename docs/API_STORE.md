@@ -17,9 +17,18 @@ Authorization: Bearer fxs_…           Idempotency-Key: <facultatif>
 {"environment": "test", "inputs": {…}}                      → 202 {"run_id", "status", "replayed"}
 GET  /api/v1/plugins/apistore/v1/<espace>/<produit>/runs/<run_id>/   → état et sorties (exécutions de la souscription seulement)
    → {"run_id", "status", "outputs", "finished", "progress": {"steps_done", "steps_total", "current_step": {"name", "status", "status_label"} | null, "also_active", "workflow_status", "workflow_status_label"}}
+GET  /api/v1/plugins/apistore/v1/<espace>/<produit>/workflows/<workflow>/cache/?environment=test   → dernier résultat publié par le workflow (sans rien lancer)
+   → {"workflow", "environment", "key", "value", "version", "updated_at", "expires_at", "age_seconds"}
 ```
 Refus : 401 clé invalide/expirée/révoquée · 403 souscription inactive, environnement non autorisé, gouvernance · 404 workflow hors produit (même réponse qu'un produit ou un espace inconnu) · 429 quota.
 Un rejeu avec la même `Idempotency-Key` renvoie l'exécution existante (200) sans consommer de quota ; la clé est propre à chaque souscription.
+
+### Lire le cache d'un workflow
+Un workflow qui renseigne `cache_key` (réglage du workflow) écrit ses sorties dans le cache nommé de l'espace à chaque exécution réussie, par environnement. Le `GET …/workflows/<workflow>/cache/?environment=…` renvoie cette valeur, **sans lancer le workflow** : planifiez le relevé, exposez la lecture.
+- Mêmes garde-fous qu'un lancement : clé valide, souscription et produit actifs, workflow du produit, environnement autorisé par le plan (`environment` obligatoire : `dev`, `test` ou `prod`).
+- 404 `no_cache` : le workflow ne publie pas de cache, la clé n'a jamais été écrite pour cet environnement, ou l'entrée est périmée (`cache_ttl_seconds`). 403 `sensitive` : une entrée marquée sensible n'est **jamais** servie par l'API store (la valeur reste réservée aux administrateurs de l'espace).
+- Quota : les lectures ont leur **propre compteur** (issue `cache_read`, bornée par les limites par minute et par jour du plan) ; elles ne consomment pas le quota des lancements. La valeur lue n'est jamais consignée (ni usage, ni audit). Réponse en `Cache-Control: private, no-store`.
+- Contrairement au `GET` d'une exécution, la valeur est servie telle que publiée : ne publiez dans `cache_key` que ce que tout porteur de clé du produit peut voir.
 
 ### Progression d'une exécution
 `progress` dit où en est le workflow, calculé à la lecture depuis les étapes de l'exécution (pas celles de ses sous-exécutions) :
@@ -27,6 +36,9 @@ Un rejeu avec la même `Idempotency-Key` renvoie l'exécution existante (200) sa
 - `current_step` : l'étape **active la plus ancienne** — `name` (le nom donné dans l'éditeur), `status` (`running`, `retry_wait`, `waiting`, `uncertain`) et son libellé français. `null` quand rien ne tourne ; pour une exécution **échouée**, c'est l'étape qui a échoué. `also_active` compte les autres étapes actives en parallèle.
 - `workflow_status` / `workflow_status_label` : état global (déjà présent à la racine sous `status`).
 - **Confidentialité** (choix du 2026-11-20, demandé par le propriétaire) : le **nom** d'une étape est visible des consommateurs ; ne mettez pas de donnée sensible dans les noms d'étapes d'un workflow exposé. **Jamais** exposés : entrées, sorties intermédiaires, messages d'erreur, identifiants de nœuds (sauf en repli si une étape n'a pas de nom). Test de non-fuite : `tests/test_apistore_progress.py`.
+
+## Connaissance par l'assistant (MCP de conception)
+Si l'extension est activée, le MCP de conception offre `list_api_products` et `get_api_product` (lecture seule) et la rubrique `api_store` du guide : un assistant sait que l'API store existe, ce que chaque produit expose et comment l'appeler. Aucun outil n'écrit (produits, plans, souscriptions et clés se gèrent dans l'interface) et aucune réponse ne contient de clé, de consommateur ni d'identité d'exécution. Tests : `tests/test_mcp_api_store.py`.
 
 ## Audit et confidentialité
 Chaque appel (accepté ou refusé) crée un événement d'usage : souscription, workflow, environnement, issue, identifiant d'exécution. **Jamais** de valeur d'entrée, de sortie ni de clé.

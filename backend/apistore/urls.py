@@ -7,6 +7,7 @@ from . import mcp_view
 urlpatterns = [
     # Consommateurs : authentifiés par une clé de souscription.
     path("v1/<slug:workspace>/<slug:product>/workflows/<slug:workflow>/runs/", c.InvokeView.as_view()),
+    path("v1/<slug:workspace>/<slug:product>/workflows/<slug:workflow>/cache/", c.CacheReadView.as_view()),
     path("v1/<slug:workspace>/<slug:product>/runs/<uuid:run_id>/", c.RunStatusView.as_view()),
     path("v1/<slug:workspace>/<slug:product>/mcp/", mcp_view.ProductMcpView.as_view()),
     # Gestion : session ou jeton, droits de l'espace.

@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from audit.models import record
 from runs import engine
-from runs.models import WorkflowRun
+from runs.models import CacheEntry, WorkflowRun
 from runs.serializers import validate_inputs_against, with_defaults
 from tenancy.auth import hash_token
 from tenancy.models import Environment, ServiceAccount
@@ -317,3 +317,78 @@ def _invoke_locked(call: Call, sub: Subscription, product: Product, plan: Plan):
         _log(sub, product, call.workflow_slug, call.environment, "accepted", run)
     ApiKey.objects.filter(pk=call.key.pk).update(last_used_at=timezone.now())
     return run, created
+
+
+def _check_read_quota(sub: Subscription, plan: Plan) -> None:
+    """Les lectures du cache ont leur propre compteur (issue « cache_read ») : elles ne consomment pas le quota des lancements, mais le plan les borne aussi."""
+    now = timezone.now()
+    reads = UsageEvent.objects.filter(subscription=sub, outcome="cache_read")
+    if (
+        plan.per_minute is not None
+        and reads.filter(created_at__gt=now - timedelta(minutes=1)).count() >= plan.per_minute
+    ):
+        raise Refused(429, "rate_limited", "Quota de lectures par minute atteint.")
+    if plan.per_day is not None and reads.filter(created_at__gt=now - timedelta(days=1)).count() >= plan.per_day:
+        raise Refused(429, "rate_limited", "Quota de lectures journalier atteint.")
+
+
+def read_cache(key: ApiKey, workflow_slug: str, environment: str) -> dict:
+    """Lit, sans rien lancer, le dernier résultat que le workflow a publié dans le cache nommé (`cache_key`) ; lève `Refused`.
+
+    Mêmes garde-fous qu'un lancement : produit publié, souscription active, workflow du produit, environnement du plan.
+    Une entrée sensible n'est jamais servie à une clé de souscription ; une entrée absente ou périmée répond 404."""
+    sub = key.subscription
+    try:
+        with transaction.atomic():
+            locked = (
+                Subscription.objects.select_for_update().select_related("product__workspace", "plan").get(pk=sub.pk)
+            )
+            result = _read_cache_locked(locked, locked.product, locked.plan, workflow_slug, environment)
+            _log(locked, locked.product, workflow_slug, environment, "cache_read")
+    except Refused as exc:
+        _log(sub, sub.product, workflow_slug, environment, exc.outcome)
+        record(
+            "apistore.call_refused",
+            workspace=sub.product.workspace,
+            target=sub,
+            outcome=exc.outcome,
+            workflow=workflow_slug,
+        )
+        raise
+    ApiKey.objects.filter(pk=key.pk).update(last_used_at=timezone.now())
+    return result
+
+
+def _read_cache_locked(sub: Subscription, product: Product, plan: Plan, workflow_slug: str, environment: str) -> dict:
+    if sub.status != Subscription.Status.ACTIVE or product.status != Product.Status.PUBLISHED:
+        raise Refused(403, "inactive", "Souscription ou produit inactif.")
+    link = product.links.select_related("workflow").filter(workflow__slug=workflow_slug).first()
+    if link is None:
+        raise Refused(404, "forbidden", "Ce workflow n'appartient pas à ce produit.")
+    if environment not in plan.environments:
+        raise Refused(403, "forbidden", "Environnement non autorisé par le plan.")
+    wf = link.workflow
+    if not wf.cache_key:
+        raise Refused(404, "no_cache", "Ce workflow ne publie pas de résultat dans le cache.")
+    env = Environment.objects.filter(workspace=product.workspace, kind=environment).first()
+    now = timezone.now()
+    entry = (
+        CacheEntry.objects.filter(workspace=product.workspace, environment=env, key=wf.cache_key).first()
+        if env is not None
+        else None
+    )
+    if entry is None or (entry.expires_at is not None and entry.expires_at <= now):
+        raise Refused(404, "no_cache", "Aucun résultat en cache pour ce workflow (pas encore exécuté, ou périmé).")
+    if entry.sensitive:
+        raise Refused(403, "sensitive", "Ce résultat est marqué sensible : il n'est pas servi par l'API store.")
+    _check_read_quota(sub, plan)
+    return {
+        "workflow": wf.slug,
+        "environment": environment,
+        "key": entry.key,
+        "value": entry.value,
+        "version": entry.version,
+        "updated_at": entry.updated_at.isoformat(),
+        "expires_at": entry.expires_at.isoformat() if entry.expires_at else None,
+        "age_seconds": max(0, int((now - entry.updated_at).total_seconds())),
+    }

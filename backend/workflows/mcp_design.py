@@ -13,6 +13,7 @@ import importlib
 import inspect
 import json
 
+from django.conf import settings
 from django.http import Http404
 from rest_framework.exceptions import APIException, PermissionDenied
 
@@ -1064,6 +1065,9 @@ def _register_controls() -> None:
     TOOLS.update(mcp_design_usage.read_tools())
     # les tableaux de bord sont un module facultatif que rien n'importe : chargé par son nom, comme les routes et les fils du worker
     TOOLS.update(importlib.import_module("dashboards.mcp").read_tools())
+    # l'API store est une extension : ses outils de lecture n'existent que si l'administrateur l'a activée (ORCH_EXTENSIONS)
+    if "apistore" in settings.INSTALLED_APPS:
+        TOOLS.update(importlib.import_module("apistore.mcp_tools").read_tools())
 
 
 _register_controls()
