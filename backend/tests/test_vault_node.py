@@ -361,6 +361,8 @@ def test_designers_list_the_vaults_they_can_name_without_any_address_or_secret(w
         "grants": ["secret/autre/*"],
         "read_only": False,
         "allow_values": True,
+        "allow_metadata": True,
+        "operations": ["search", "read", "metadata", "check"],
     }
     assert fv.address not in r.content.decode() and SECRET_ID not in r.content.decode()
     assert client_for(world["viewer"]).get("/api/v1/workspaces/team-a/vaults/").status_code == 403

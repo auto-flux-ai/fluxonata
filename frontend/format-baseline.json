@@ -269,7 +269,6 @@
   "src/workflow/tabs/VariablesTab.tsx",
   "src/workflow/tabs/VersionsTab.tsx",
   "src/workflow/testDraft.tsx",
-  "src/workflow/types.ts",
   "src/workflow/useHistory.ts"
  ]
 }

@@ -216,6 +216,8 @@ class WorkspaceVaultsView(APIView):
                     "grants": list(external.grants_of(ws, cfg).order_by("pattern").values_list("pattern", flat=True)),
                     "read_only": cfg.read_only,
                     "allow_values": cfg.allow_values,
+                    "allow_metadata": cfg.allow_metadata,
+                    "operations": external.operations_of(cfg),
                 }
             )
         return Response({"results": rows})

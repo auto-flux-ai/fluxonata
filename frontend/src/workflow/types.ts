@@ -1,23 +1,92 @@
 import type { JsonSchema } from "../api";
 
-export type NodeType = "action" | "condition" | "switch" | "join" | "race" | "wait" | "approval" | "subworkflow" | "foreach" | "ai" | "script" | "throw" | "http" | "sql" | "agent" | "while" | "ldap" | "sftp" | "smtp" | "ssh" | "vault" | "feed" | "http_public" | "ask" | "ansible" | "transform" | "cache" | "schedule" | "file" | "model";
+export type NodeType =
+  | "action"
+  | "condition"
+  | "switch"
+  | "join"
+  | "race"
+  | "wait"
+  | "approval"
+  | "subworkflow"
+  | "foreach"
+  | "ai"
+  | "script"
+  | "throw"
+  | "http"
+  | "sql"
+  | "agent"
+  | "while"
+  | "ldap"
+  | "sftp"
+  | "smtp"
+  | "ssh"
+  | "vault"
+  | "feed"
+  | "http_public"
+  | "ask"
+  | "ansible"
+  | "transform"
+  | "cache"
+  | "schedule"
+  | "file"
+  | "model";
 export type ScriptLanguage = "python" | "javascript";
 export type VarType = "string" | "integer" | "number" | "boolean" | "array" | "object";
-export interface ScriptOutput { name: string; type: VarType }
+export interface ScriptOutput {
+  name: string;
+  type: VarType;
+}
 // "next", "true", "false", "error", or the id of a case of a multi-way choice ("default" included)
 export type EdgeLabel = string;
-export interface SwitchCase { id: string; expr: string }
+export interface SwitchCase {
+  id: string;
+  expr: string;
+}
 
 /** The server accepts a pattern as a text or as a list, and a command as a text or as an object: the editor reads both. */
-export interface SshCommand { id?: string; run: string; sensitive?: boolean; ignore_error?: boolean; expect_exit?: number[]; timeout_seconds?: number }
-export interface SshResponse { expect: string; send?: string; send_secret?: string; eol?: string; max?: number; sensitive?: boolean }
+export interface SshCommand {
+  id?: string;
+  run: string;
+  sensitive?: boolean;
+  ignore_error?: boolean;
+  expect_exit?: number[];
+  timeout_seconds?: number;
+}
+export interface SshResponse {
+  expect: string;
+  send?: string;
+  send_secret?: string;
+  eol?: string;
+  max?: number;
+  sensitive?: boolean;
+}
 export interface SshStep {
-  id?: string; send?: string; send_secret?: string; eol?: string; expect?: string | string[]; success?: string | string[]; failure?: string | string[];
-  responses?: SshResponse[]; sensitive?: boolean; ignore_error?: boolean; timeout_seconds?: number;
+  id?: string;
+  send?: string;
+  send_secret?: string;
+  eol?: string;
+  expect?: string | string[];
+  success?: string | string[];
+  failure?: string | string[];
+  responses?: SshResponse[];
+  sensitive?: boolean;
+  ignore_error?: boolean;
+  timeout_seconds?: number;
 }
 /** A jump written with its own host (its connection is a reusable identity); a jump whose host comes from the connection is a plain name. */
-export interface SshJump { connection: string; host?: string; port?: number | string; host_key_sha256?: string }
-export interface SshPty { enabled?: boolean; term?: string; cols?: number; rows?: number }
+export interface SshJump {
+  connection: string;
+  host?: string;
+  port?: number | string;
+  host_key_sha256?: string;
+}
+export interface SshPty {
+  enabled?: boolean;
+  term?: string;
+  cols?: number;
+  rows?: number;
+}
 
 export interface GraphNode {
   id: string;
@@ -78,6 +147,13 @@ export interface GraphNode {
   mount?: string;
   prefix?: string;
   contains?: string;
+  metadata?: Record<string, string>;
+  metadata_has?: string[];
+  include_metadata?: boolean;
+  recursive?: boolean;
+  max_depth?: number;
+  updated_before?: string;
+  updated_after?: string;
   keys?: string[];
   /** Cache step: key, value to write, lifetime, maximum age accepted when reading, behaviour when missing. */
   key?: string;
@@ -135,7 +211,17 @@ export interface GraphNode {
   skip?: number;
   fields?: Record<string, unknown>;
   aggregates?: { name: string; fn: string; expr?: string }[];
-  pagination?: { type: "page" | "offset" | "cursor" | "link"; items_path?: string; max_pages?: number; page_size?: number; page_param?: string; offset_param?: string; cursor_param?: string; size_param?: string; next_path?: string };
+  pagination?: {
+    type: "page" | "offset" | "cursor" | "link";
+    items_path?: string;
+    max_pages?: number;
+    page_size?: number;
+    page_param?: string;
+    offset_param?: string;
+    cursor_param?: string;
+    size_param?: string;
+    next_path?: string;
+  };
   resume?: "timer" | "webhook" | "form";
   form?: { properties: Record<string, { type: string; title?: string }>; required: string[] } | null;
   title?: string;
@@ -186,16 +272,42 @@ export interface GraphEdge {
 
 /** Une variable du workflow peut aussi porter n'importe quel JSON ; jamais une entrée ni une sortie de script. */
 export type VariableType = VarType | "json";
-export interface Variable { name: string; type: VariableType; value: unknown; description?: string; env_values?: Partial<Record<"dev" | "test" | "prod", unknown>> }
-export interface FormStep { title: string; description?: string; fields: string[] }
-export interface FormDef { steps: FormStep[] }
+export interface Variable {
+  name: string;
+  type: VariableType;
+  value: unknown;
+  description?: string;
+  env_values?: Partial<Record<"dev" | "test" | "prod", unknown>>;
+}
+export interface FormStep {
+  title: string;
+  description?: string;
+  fields: string[];
+}
+export interface FormDef {
+  steps: FormStep[];
+}
 /** Une note du schéma (annotation visuelle, jamais exécutée) : sa position, sa taille (absente : automatique), sa couleur (#rrggbb) et l'opacité de son fond (0,1 à 1). */
-export interface Note { id: string; text: string; ui: { x: number; y: number; w?: number; h?: number }; color?: string; opacity?: number }
+export interface Note {
+  id: string;
+  text: string;
+  ui: { x: number; y: number; w?: number; h?: number };
+  color?: string;
+  opacity?: number;
+}
 
 /** Un point de jonction : l'endroit où les liens qui partagent un point de connexion d'une étape (`node`, `face`) se séparent (`role: "out"`, ils partent du même point) ou
  *  se rejoignent (`role: "in"`, ils arrivent au même point). Il se déplace comme une étape, `x` et `y` étant son centre, et tous ses liens le suivent ; `flip` l'inverse (double-clic : l'entrée verte passe à droite, les sorties rouges à gauche). Purement visuel :
  *  le workflow lui-même n'en sait rien (les liens vont toujours d'une étape à une autre). */
-export interface Junction { id: string; node: string; role: "in" | "out"; face: "t" | "r" | "b" | "l"; x: number; y: number; flip?: boolean }
+export interface Junction {
+  id: string;
+  node: string;
+  role: "in" | "out";
+  face: "t" | "r" | "b" | "l";
+  x: number;
+  y: number;
+  flip?: boolean;
+}
 
 export interface Graph {
   junctions?: Junction[];

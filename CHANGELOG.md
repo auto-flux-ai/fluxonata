@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Coffre : filtre sur les metadonnees KV v2, recherche recursive, operations metadata et check, erreurs distinctes, journal par appel**
+
+- Coffre : filtre sur les metadonnees KV v2, recherche recursive, operations metadata et check, erreurs Vault/Fluxonata distinctes, journal par appel
+
+## Modifications
+
 **Coffre : second coffre sur le meme Vault (copie de la connexion, zone propre vide, lecture seule, noms de cles seulement), avertissement http**
 
 - Coffre : second coffre sur le meme Vault (copie de la connexion, zone propre vide, lecture seule, noms de cles seulement), avertissement http

@@ -159,6 +159,8 @@ class VaultConfig(models.Model):
     read_only = models.BooleanField(default=False)  # nothing is ever written to this vault, whatever the grants say
     # False: a read gives the NAMES of the keys only, never a handle (so no value can be used from this vault)
     allow_values = models.BooleanField(default=True)
+    # False: the custom metadata of the entries (their values) is neither shown nor filtered on
+    allow_metadata = models.BooleanField(default=True)
     auth_mount = models.CharField(max_length=80, default="approle")
     role_id = models.CharField(max_length=120, blank=True)
     secret_id_ciphertext = models.TextField(blank=True, default="")

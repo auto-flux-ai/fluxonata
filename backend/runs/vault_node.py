@@ -12,7 +12,7 @@ import time
 from audit.models import record
 from vault import external, lookup
 
-OPERATIONS = ("search", "read")
+OPERATIONS = lookup.OPERATIONS
 MAX_SEARCH = 200
 
 
@@ -24,6 +24,27 @@ class VaultStepError(Exception):
 
 def _text(value, limit: int = 200) -> str:
     return str(value if value is not None else "").strip()[:limit]
+
+
+def _search_like(op: str, node: dict, resolve, ctx: dict) -> dict:
+    """The settings of `search`, `metadata` and `check` (everything but a read)."""
+    if op == "search":
+        limit = node.get("max_entries")
+        spec = {
+            "prefix": _text(resolve(node.get("prefix", ""), ctx)),
+            "contains": _text(resolve(node.get("contains", ""), ctx), 100),
+            "max_entries": limit if isinstance(limit, int) and 1 <= limit <= MAX_SEARCH else 100,
+        }
+        for key in lookup.NEW_SEARCH_PARAMS:
+            if node.get(key) not in (None, "", [], {}):
+                spec[key] = resolve(node[key], ctx)
+        return spec
+    if op == "check":
+        return {
+            "path": _text(resolve(node.get("path", ""), ctx)),
+            "prefix": _text(resolve(node.get("prefix", ""), ctx)),
+        }
+    return {"path": _text(resolve(node.get("path", ""), ctx))}
 
 
 def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dict:
@@ -40,22 +61,21 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
             "Demandez son nom à un administrateur de la plate-forme.",
         )
     op = node.get("operation", "search")
-    if op not in OPERATIONS:
-        raise VaultStepError("VAULT_CONFIG", "Opération : search ou read.")
+    problems = lookup.node_problems(
+        {**node, **{k: resolve(node[k], ctx) for k in lookup.NEW_SEARCH_PARAMS if k in node}}
+    )
+    if problems:
+        raise VaultStepError("VAULT_CONFIG", problems[0])
     spec = {
         "mode": "reel" if node.get("mode") == "reel" else "test",
         "vault": name,
         "operation": op,
         "mount": _text(resolve(node.get("mount") or cfg.kv_mount, ctx), 80),
         "allow_values": cfg.allow_values,
+        "allow_metadata": cfg.allow_metadata,
     }
-    if op == "search":
-        limit = node.get("max_entries")
-        spec |= {
-            "prefix": _text(resolve(node.get("prefix", ""), ctx)),
-            "contains": _text(resolve(node.get("contains", ""), ctx), 100),
-            "max_entries": limit if isinstance(limit, int) and 1 <= limit <= MAX_SEARCH else 100,
-        }
+    if op != "read":
+        spec |= _search_like(op, node, resolve, ctx)
     else:
         path = _text(resolve(node.get("path", ""), ctx))
         if not path:
@@ -79,6 +99,45 @@ def simulated_output(spec: dict) -> dict:
             "entries": [],
             "count": 0,
             "truncated": False,
+            "names": [],
+            "paths": [],
+            "simulated": True,
+        }
+    if spec["operation"] == "metadata":
+        out = {
+            "vault": spec["vault"],
+            "mount": spec["mount"],
+            "path": spec["path"],
+            "created_time": "2026-01-01T00:00:00Z",
+            "updated_time": "2026-01-01T00:00:00Z",
+            "current_version": 1,
+            "max_versions": 10,
+            "oldest_version": 1,
+            "versions": [
+                {
+                    "version": 1,
+                    "created_time": "2026-01-01T00:00:00Z",
+                    "deletion_time": None,
+                    "destroyed": False,
+                    "state": "active",
+                }
+            ],
+            "simulated": True,
+        }
+        if spec.get("allow_metadata", True):
+            out["custom_metadata"] = {}
+        return out
+    if (
+        spec["operation"] == "check"
+    ):  # nothing is asked of Vault: a plausible answer, the value path closed like a names-only vault's
+        return {
+            "vault": spec["vault"],
+            "mount": spec["mount"],
+            "path": spec.get("path") or spec.get("prefix") or "",
+            "can_list": True,
+            "can_read_metadata": True,
+            "can_read_data": spec.get("allow_values") is not False,
+            "reason": "Simulation : Vault n'a pas été interrogé.",
             "simulated": True,
         }
     keys = spec.get("keys") or []
@@ -110,32 +169,67 @@ def simulated_output(spec: dict) -> dict:
     }
 
 
+SEARCH_KEYS = (
+    "metadata",
+    "metadata_has",
+    "include_metadata",
+    "recursive",
+    "max_depth",
+    "updated_before",
+    "updated_after",
+)
+
+
+def _run_operation(cfg, spec: dict, workspace) -> dict:
+    op = spec["operation"]
+    if op == "search":
+        extra = {k: spec[k] for k in SEARCH_KEYS if k in spec}
+        return lookup.search(
+            cfg,
+            workspace,
+            spec["mount"],
+            spec.get("prefix", ""),
+            spec.get("contains", ""),
+            spec["max_entries"],
+            **extra,
+        )
+    if op == "metadata":
+        return lookup.metadata(cfg, workspace, spec["mount"], spec["path"])
+    if op == "check":
+        return lookup.check(cfg, workspace, spec["mount"], spec.get("path", ""), spec.get("prefix", ""))
+    return lookup.read(cfg, workspace, spec["mount"], spec["path"], spec.get("version"), spec.get("keys"))
+
+
+def _audit(sr, spec: dict, started: float, count: int | None, code: str | None) -> None:
+    """One line per call: where, what, how many, how long, which error. Never a value, a token, a secret_id nor any custom metadata."""
+    record(
+        "vault.lookup",
+        workspace=sr.run.workspace,
+        target=sr.run,
+        vault=spec["vault"],
+        operation=spec["operation"],
+        path=spec.get("path") or spec.get("prefix", ""),
+        workflow=str(getattr(getattr(sr.run, "workflow_version", None), "workflow_id", "") or ""),
+        step=str(sr.node_id),
+        keys=count,
+        ms=int((time.monotonic() - started) * 1000),
+        error=code,
+    )
+
+
 def execute(sr) -> tuple[dict | None, dict | None]:
     spec = sr.http_job["spec"]
-    workspace = sr.run.workspace
     started = time.monotonic()
     try:
         cfg = external.require_enabled(spec["vault"])
-        if spec["operation"] == "search":
-            out = lookup.search(
-                cfg, workspace, spec["mount"], spec.get("prefix", ""), spec.get("contains", ""), spec["max_entries"]
-            )
-        else:
-            out = lookup.read(cfg, workspace, spec["mount"], spec["path"], spec.get("version"), spec.get("keys"))
+        out = _run_operation(cfg, spec, sr.run.workspace)
     except external.ExternalVaultError as exc:
+        _audit(sr, spec, started, None, exc.code)
         return None, {
             "code": exc.code,
             "message": exc.message,
             "next_step": "Vérifiez le coffre (Plate-forme → Coffre externe), le chemin et les autorisations de l'espace.",
         }
-    record(
-        "vault.lookup",
-        workspace=workspace,
-        target=sr.run,
-        vault=spec["vault"],
-        operation=spec["operation"],
-        path=spec.get("path") or spec.get("prefix", ""),
-        keys=len(out.get("items", {})) if spec["operation"] == "read" else out.get("count", 0),
-        ms=int((time.monotonic() - started) * 1000),
-    )
+    count = len(out.get("items", {})) if spec["operation"] == "read" else out.get("count", 1)
+    _audit(sr, spec, started, count, None)
     return {**out, "simulated": False}, None

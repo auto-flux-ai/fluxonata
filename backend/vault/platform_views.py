@@ -40,6 +40,7 @@ def _row(cfg: VaultConfig | None) -> dict:
         "base_prefix": cfg.base_prefix,
         "read_only": cfg.read_only,
         "allow_values": cfg.allow_values,
+        "allow_metadata": cfg.allow_metadata,
         "http": cfg.address.lower().startswith("http://"),  # the address travels in clear: the form warns
         "auth_mount": cfg.auth_mount,
         "role_id": cfg.role_id,
@@ -85,6 +86,7 @@ class ConfigSerializer(serializers.Serializer):
         # `read_only` s'appelle comme un attribut des champs DRF : lu ici dans les données reçues, pas déclaré comme champ
         d["read_only"] = self.initial_data.get("read_only") is True
         d["allow_values"] = self.initial_data.get("allow_values") is not False
+        d["allow_metadata"] = self.initial_data.get("allow_metadata") is not False
         for key in ("kv_mount", "auth_mount"):
             if not SEG.match(d[key].strip("/")):
                 raise serializers.ValidationError({key: "Lettres, chiffres, . _ - uniquement."})
@@ -141,7 +143,13 @@ class VaultListView(_Guarded):
             extra["base_prefix"] = (
                 ""  # a copy reads another mount: no area of its own unless the administrator gives one
             )
-        for f, kind in (("kv_mount", str), ("base_prefix", str), ("read_only", bool), ("allow_values", bool)):
+        for f, kind in (
+            ("kv_mount", str),
+            ("base_prefix", str),
+            ("read_only", bool),
+            ("allow_values", bool),
+            ("allow_metadata", bool),
+        ):
             if f in request.data:
                 extra[f] = kind(request.data[f]) if kind is str else request.data[f] is True
         if not SEG.match(str(extra.get("kv_mount", "secret"))):
@@ -181,6 +189,7 @@ class VaultConfigView(_Guarded):
             "verify_tls",
             "read_only",
             "allow_values",
+            "allow_metadata",
         ):
             setattr(cfg, f, d[f])
         if "ca_pem" in d:
@@ -206,6 +215,7 @@ class VaultConfigView(_Guarded):
             kv_mount=cfg.kv_mount,
             read_only=cfg.read_only,
             allow_values=cfg.allow_values,
+            allow_metadata=cfg.allow_metadata,
             secret_id_changed=bool(d.get("secret_id")),
         )
         return Response(_row(cfg))

@@ -40,6 +40,22 @@ describe("Configuration du nœud Coffre", () => {
     expect(screen.queryByLabelText("Chemin de l'entrée")).toBeNull();
   });
 
+  it("recherche : métadonnées (une paire par ligne), profondeur et jonction des métadonnées", () => {
+    const onUpdate = wrap(base);
+    fireEvent.change(screen.getByLabelText("Métadonnées égales à (facultatif)"), { target: { value: "GW=true\nzone = A" } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ metadata: { GW: "true", zone: "A" } });
+    fireEvent.change(screen.getByLabelText("Profondeur (1 à 10, facultatif)"), { target: { value: "3" } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ recursive: true, max_depth: 3 });
+    fireEvent.click(screen.getByLabelText("Joindre les métadonnées à chaque entrée"));
+    expect(onUpdate).toHaveBeenLastCalledWith({ include_metadata: true });
+  });
+
+  it("métadonnées d'une entrée et vérification des droits : pas de champ de lecture des clés", () => {
+    wrap({ ...base, operation: "metadata" } as GraphNode);
+    expect(screen.getByLabelText("Chemin de l'entrée")).toBeTruthy();
+    expect(screen.queryByLabelText("Clés à décrire (facultatif)")).toBeNull();
+  });
+
   it("lecture : chemin, clés séparées par des virgules, et rappel qu'aucune valeur n'est en sortie", () => {
     const onUpdate = wrap({ ...base, operation: "read" } as GraphNode);
     fireEvent.change(screen.getByLabelText("Chemin de l'entrée"), { target: { value: "a/b" } });

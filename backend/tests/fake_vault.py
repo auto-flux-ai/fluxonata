@@ -15,6 +15,8 @@ class FakeVault:
         self.tokens: set[str] = set()
         self.logins = 0
         self.requests: list[tuple[str, str, str]] = []  # (method, path, namespace)
+        self.meta: dict[str, dict] = {}  # "mount/path" -> custom metadata
+        self.updated: dict[str, str] = {}  # "mount/path" -> updated_time
         self.forbidden: set[str] = set()  # "mount/path" prefixes the policy refuses
         self.sealed = False
         self.lease_seconds = 60
@@ -24,6 +26,10 @@ class FakeVault:
         self._srv = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.address = f"http://127.0.0.1:{self._srv.server_address[1]}"
         threading.Thread(target=self._srv.serve_forever, daemon=True).start()
+
+    def capabilities(self, path: str) -> list[str]:
+        refused = any(path.startswith(p) or path.replace("/data/", "/", 1).startswith(p) for p in self.forbidden)
+        return [] if refused else ["create", "read", "update", "delete", "list"]
 
     def close(self):
         self._srv.shutdown()
@@ -110,6 +116,13 @@ def list_response(vault, mount, path):
 
 
 def kv_response(vault, method, path, query, body):
+    """The capabilities route, else the KV v2 routes: (status, body)."""
+    if path == "sys/capabilities-self" and method == "POST":
+        return 200, {"data": {p: vault.capabilities(p) for p in body.get("paths", [])}}
+    return kv_routes(vault, method, path, query, body)
+
+
+def kv_routes(vault, method, path, query, body):
     """KV v2 data and metadata routes: (status, body)."""
     parts = path.split("/", 2)
     if len(parts) == 3 and parts[1] in ("data", "metadata"):
@@ -127,6 +140,25 @@ def kv_response(vault, method, path, query, body):
             return 200, {"data": {"data": versions[want - 1], "metadata": {"version": want}}}
         if parts[1] == "metadata" and method == "GET" and query.get("list"):
             return list_response(vault, parts[0], parts[2])
+        if parts[1] == "metadata" and method == "GET" and not query.get("list"):
+            if not versions:
+                vault.kv.pop(key, None)
+                return 404, {"errors": []}
+            stamp = vault.updated.get(key, "2026-02-01T10:00:00.123456789Z")
+            return 200, {
+                "data": {
+                    "custom_metadata": vault.meta.get(key),
+                    "created_time": "2026-01-01T10:00:00.5Z",
+                    "updated_time": stamp,
+                    "current_version": len(versions),
+                    "max_versions": 10,
+                    "oldest_version": 1,
+                    "versions": {
+                        str(n): {"created_time": stamp, "deletion_time": "", "destroyed": False}
+                        for n in range(1, len(versions) + 1)
+                    },
+                }
+            }
         if parts[1] == "metadata" and method == "DELETE":
             vault.kv.pop(key, None)
             return 204, None

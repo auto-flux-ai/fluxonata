@@ -126,11 +126,10 @@ def _validate_vault(n: dict, workspace, issues: list) -> None:
         issues.append(issue(nid, "missing_vault", "Choisissez le coffre."))
     elif "{{" not in name and (not SEGMENT.match(name) or not VaultConfig.objects.filter(name=name).exists()):
         issues.append(issue(nid, "unknown_vault", f"Coffre introuvable : {name}."))
-    op = n.get("operation", "search")
-    if op not in ("search", "read"):
-        issues.append(issue(nid, "bad_vault", "Opération : search ou read."))
-    if op == "read" and not str(n.get("path") or "").strip():
-        issues.append(issue(nid, "bad_vault", "Indiquez le chemin de l'entrée à lire."))
+    from vault.lookup import node_problems
+
+    for message in node_problems(n):
+        issues.append(issue(nid, "bad_vault", message))
     if n.get("keys") is not None and (not isinstance(n["keys"], list) or len(n["keys"]) > 20):
         issues.append(issue(nid, "bad_vault", "Clés : une liste de 20 noms au plus."))
     if n.get("mode", "test") not in ("test", "reel"):

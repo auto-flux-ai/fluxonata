@@ -67,6 +67,11 @@ def require_enabled(name: str | None = None) -> VaultConfig:
     return cfg
 
 
+def operations_of(cfg: VaultConfig) -> list[str]:
+    """What a « Coffre » step may do with this vault (a names-only vault still offers `read`: it gives the names of the keys)."""
+    return ["search", "read", "metadata", "check"]
+
+
 def available() -> bool:
     cfg = config()
     return bool(cfg and cfg.enabled and cfg.address and cfg.role_id and cfg.secret_id_ciphertext)
@@ -145,7 +150,7 @@ def require_allowed(cfg: VaultConfig, workspace, mount: str, path: str, write: b
         what = "écrire dans" if write else "lire"
         raise ExternalVaultError(
             "VAULT_PATH_REFUSED",
-            f"Cet espace n'a pas le droit de {what} « {mount}/{path} » : demandez à un administrateur de la plate-forme "
+            f"Refus de Fluxonata (coffre « {cfg.name} ») : cet espace n'a pas le droit de {what} « {mount}/{path} » : demandez à un administrateur de la plate-forme "
             f"de l'autoriser (Plate-forme → Coffre externe).",
         )
 
@@ -267,9 +272,11 @@ def request(cfg: VaultConfig, method: str, path: str, body=None) -> tuple[int, d
         forget()
         status, data = _http(cfg, method, path, body, _login(cfg))
     if status == 403:
+        clean = path.split("?")[0]
+        capability = "list" if "list=true" in path else {"GET": "read", "DELETE": "delete"}.get(method, "create/update")
         raise ExternalVaultError(
             "VAULT_FORBIDDEN",
-            f"Vault refuse l'accès à « {path.split('?')[0]} » : la politique de l'AppRole ne l'autorise pas.",
+            f"Refus de Vault (pas de Fluxonata) : la politique de l'AppRole n'a pas la capacité « {capability} » sur « {clean} ».",
         )
     if status == 404:
         raise ExternalVaultError("VAULT_NOT_FOUND", f"« {path.split('?')[0]} » n'existe pas dans Vault.")
@@ -313,6 +320,29 @@ def kv_list(cfg: VaultConfig, mount: str, path: str) -> list[str]:
         raise
     keys = (data.get("data") or {}).get("keys")
     return [str(k) for k in keys] if isinstance(keys, list) else []
+
+
+def kv_metadata(cfg: VaultConfig, mount: str, path: str) -> dict:
+    """The metadata of one entry (KV v2 `/metadata/`): custom metadata, times, versions and their state. NEVER the values (no `/data/`)."""
+    _, data = request(cfg, "GET", f"{mount}/metadata/{path.strip('/')}")
+    inner = data.get("data")
+    if not isinstance(inner, dict):
+        raise ExternalVaultError(
+            "VAULT_BAD_RESPONSE", f"Réponse inattendue du coffre pour les métadonnées de « {mount}/{path} »."
+        )
+    return inner
+
+
+def kv_capabilities(cfg: VaultConfig, paths: list[str]) -> dict[str, list[str]]:
+    """What the AppRole token may do on each path (Vault's own answer, `sys/capabilities-self`): nothing is read from any path."""
+    _, data = request(cfg, "POST", "sys/capabilities-self", {"paths": paths})
+    inner = data.get("data")
+    body: dict = inner if isinstance(inner, dict) else data
+    out: dict[str, list[str]] = {}
+    for p in paths:
+        caps = body.get(p)
+        out[p] = [str(c) for c in caps] if isinstance(caps, list) else []
+    return out
 
 
 def kv_write(cfg: VaultConfig, mount: str, path: str, values: dict) -> int:

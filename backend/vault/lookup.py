@@ -11,6 +11,7 @@ Only HashiCorp Vault (KV v2) is supported; several vaults can coexist, each with
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from urllib.parse import quote_plus, unquote
 
@@ -18,12 +19,15 @@ from .external import (
     ExternalVaultError,
     allowed,
     clean_path,
+    kv_capabilities,
     kv_list,
+    kv_metadata,
     kv_read,
     require_allowed,
     require_enabled,
 )
 
+OPERATIONS = ("search", "read", "metadata", "check")
 PREFIX = "vault-ref:"
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 HANDLE = re.compile(
@@ -41,39 +45,293 @@ def handle(vault: str, mount: str, path: str, key: str, version: int | None) -> 
 
 
 # ----------------------------------------------------------------------------------------------------------- search
-def search(cfg, workspace, mount: str, prefix: str, contains: str = "", max_entries: int = MAX_ENTRIES) -> dict:
-    """Entries (secrets) under a folder of a KV v2 engine whose NAME contains `contains`. Names only, never a value. The folder
-    must be within what the workspace may read; a deeper listing stops at MAX_DEPTH levels and `max_entries` entries."""
-    mount = clean_path(mount, "point de montage")
-    root = (prefix or "").strip().strip("/")
-    if root:
-        root = clean_path(root, "préfixe")
-    require_allowed(cfg, workspace, mount, (root + "/") if root else "")
-    needle = (contains or "").strip().lower()
-    found: list[str] = []
+MAX_READS = 500  # metadata reads per call: past it the result is cut (`truncated`), not refused
+PARALLEL = 10
+DEFAULT_DEPTH = 5
+MAX_PAIRS = 10
+NEW_SEARCH_PARAMS = (
+    "metadata",
+    "metadata_has",
+    "include_metadata",
+    "recursive",
+    "max_depth",
+    "updated_before",
+    "updated_after",
+)
+
+
+def parse_when(value) -> datetime | None:
+    """An ISO date or date-time (also Vault's nanosecond RFC 3339), as a UTC instant; None when it is not one."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    text = re.sub(r"(\.\d{6})\d+", r"\1", text.replace("Z", "+00:00"))
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def _param_problems(node: dict, tpl) -> list[str]:
+    """The shape of the optional `search` settings (templates `{{ }}` are not judged)."""
+    out: list[str] = []
+    meta = node.get("metadata")
+    if meta not in (None, {}) and not tpl(meta):
+        if not isinstance(meta, dict) or len(meta) > MAX_PAIRS:
+            out.append(f"metadata : un objet de {MAX_PAIRS} paires au plus.")
+        elif not all(isinstance(k, str) and k and (isinstance(v, str)) for k, v in meta.items()):
+            out.append("metadata : des clés et des valeurs en texte uniquement.")
+    has = node.get("metadata_has")
+    if (
+        has not in (None, [])
+        and not tpl(has)
+        and not (isinstance(has, list) and len(has) <= MAX_PAIRS and all(isinstance(k, str) and k for k in has))
+    ):
+        out.append(f"metadata_has : une liste de {MAX_PAIRS} noms de clés au plus.")
+    depth = node.get("max_depth")
+    if (
+        depth is not None
+        and not tpl(depth)
+        and not (isinstance(depth, int) and not isinstance(depth, bool) and 1 <= depth <= 10)
+    ):
+        out.append("max_depth : un entier de 1 à 10.")
+    for key in ("updated_before", "updated_after"):
+        v = node.get(key)
+        if v not in (None, "") and not tpl(v) and parse_when(v) is None:
+            out.append(f"{key} : une date ISO (2026-12-01 ou 2026-12-01T08:00:00Z).")
+    return out
+
+
+def node_problems(node: dict) -> list[str]:
+    """What is wrong with the settings of a « Coffre » step (the same rules at publication and at run time). Templates `{{ }}` are not judged."""
+
+    def tpl(v) -> bool:
+        return isinstance(v, str) and "{{" in v
+
+    op = node.get("operation", "search")
+    out: list[str] = []
+    if op not in OPERATIONS:
+        out.append("Opération : search, read, metadata ou check.")
+    if op != "search":
+        used = [k for k in NEW_SEARCH_PARAMS if node.get(k) not in (None, "", [], {}, False)]
+        if used:
+            out.append(f"{', '.join(used)} : ces paramètres ne vont qu'avec l'opération search.")
+    if op in ("read", "metadata") and not str(node.get("path") or "").strip():
+        out.append("Indiquez le chemin de l'entrée.")
+    out += _param_problems(node, tpl)
+    return out
+
+
+def _walk(
+    cfg, mount: str, root: str, workspace, needle: str, depth_limit: int, limit: int
+) -> tuple[list[tuple[str, int]], bool]:
+    """The entries (path, depth) under `root` whose name contains `needle` and that the workspace may see, folders walked to `depth_limit`
+    levels; at most `limit` of them (`truncated` when more exist)."""
+    found: list[tuple[str, int]] = []
     stack = [(root, 0)]
-    truncated = False
-    while stack and not truncated:
+    while stack:
         folder, depth = stack.pop()
         for name in sorted(kv_list(cfg, mount, folder)):
             full = f"{folder}/{name}".strip("/")
             if name.endswith("/"):
-                if depth + 1 < MAX_DEPTH:
+                if depth + 1 < depth_limit:
                     stack.append((full.rstrip("/"), depth + 1))
                 continue
             if needle and needle not in name.lower():
                 continue
             if not allowed(cfg, workspace, mount, full):
                 continue
-            if len(found) >= max_entries:
-                truncated = True
-                break
-            found.append(full)
+            if len(found) >= limit:
+                return found, True
+            found.append((full, depth))
+    return found, False
+
+
+def _metadata_of(cfg, mount: str, paths: list[str]) -> dict[str, dict | None]:
+    """The metadata of many entries, a few reads at a time (an entry that vanished meanwhile gives None). No value is ever read."""
+
+    def one(path: str):
+        try:
+            return kv_metadata(cfg, mount, path)
+        except ExternalVaultError as exc:
+            if exc.code == "VAULT_NOT_FOUND":
+                return None
+            raise
+
+    with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+        return dict(zip(paths, pool.map(one, paths), strict=True))
+
+
+def _wanted(meta: dict | None, want: dict, has: list, after, before) -> bool:
+    if meta is None:
+        return False
+    custom = meta.get("custom_metadata") or {}
+    if any(custom.get(k) != v for k, v in want.items()) or any(k not in custom for k in has):
+        return False
+    if after is None and before is None:
+        return True
+    updated = parse_when(meta.get("updated_time"))
+    return updated is not None and (after is None or updated > after) and (before is None or updated < before)
+
+
+def search(
+    cfg,
+    workspace,
+    mount: str,
+    prefix: str,
+    contains: str = "",
+    max_entries: int = MAX_ENTRIES,
+    *,
+    metadata: dict | None = None,
+    metadata_has: list | None = None,
+    include_metadata: bool = False,
+    recursive: bool | None = None,
+    max_depth: int | None = None,
+    updated_before=None,
+    updated_after=None,
+) -> dict:
+    """Entries (secrets) under a folder of a KV v2 engine whose NAME contains `contains`. Names only, never a value. The folder
+    must be within what the workspace may read. Without the optional settings: folders walked to MAX_DEPTH levels and `max_entries`
+    entries, exactly as before. With them: `recursive`/`max_depth` set the depth, `metadata`/`metadata_has`/`updated_*` keep the entries whose
+    KV v2 metadata (read from `/metadata/`, never `/data/`) matches, `include_metadata` shows their custom metadata."""
+    mount = clean_path(mount, "point de montage")
+    root = (prefix or "").strip().strip("/")
+    if root:
+        root = clean_path(root, "préfixe")
+    require_allowed(cfg, workspace, mount, (root + "/") if root else "")
+    want, has = dict(metadata or {}), list(metadata_has or [])
+    if (want or has or include_metadata) and not cfg.allow_metadata:
+        raise ExternalVaultError(
+            "VAULT_METADATA_REFUSED", f"Le coffre « {cfg.name} » ne livre ni ne filtre les métadonnées personnalisées."
+        )
+    after, before = parse_when(updated_after), parse_when(updated_before)
+    by_time = after is not None or before is not None
+    shaped = recursive is not None or max_depth is not None
+    depth_limit = MAX_DEPTH if not shaped else (1 if recursive is False else (max_depth or DEFAULT_DEPTH))
+    needs_meta = bool(want or has or include_metadata or by_time)
+    needle = (contains or "").strip().lower()
+    found, truncated = _walk(cfg, mount, root, workspace, needle, depth_limit, MAX_READS if needs_meta else max_entries)
+    metas: dict[str, dict | None] = {}
+    if needs_meta:
+        metas = _metadata_of(cfg, mount, [p for p, _ in found])
+        found = [(p, d) for p, d in found if _wanted(metas.get(p), want, has, after, before)]
+        if len(found) > max_entries:
+            found, truncated = found[:max_entries], True
+    entries = []
+    for path, depth in sorted(found):
+        entry: dict = {"mount": mount, "path": path, "name": path.rsplit("/", 1)[-1]}
+        if shaped:
+            entry["depth"] = depth
+        if include_metadata:
+            entry["custom_metadata"] = {
+                str(k): str(v) for k, v in ((metas.get(path) or {}).get("custom_metadata") or {}).items()
+            }
+        entries.append(entry)
     return {
-        "entries": [{"mount": mount, "path": p, "name": p.rsplit("/", 1)[-1]} for p in sorted(found)],
-        "count": len(found),
+        "entries": entries,
+        "count": len(entries),
         "truncated": truncated,
+        "names": [e["name"] for e in entries],
+        "paths": [e["path"] for e in entries],
     }
+
+
+# --------------------------------------------------------------------------------------------------------- metadata
+MAX_VERSIONS_SHOWN = 100
+
+
+def metadata(cfg, workspace, mount: str, path: str) -> dict:
+    """The metadata of one entry: times, versions and the state of each (active, deleted, destroyed), the custom metadata when the vault
+    allows it. Nothing of any value: only `/metadata/` is read."""
+    mount = clean_path(mount, "point de montage")
+    path = clean_path(path)
+    require_allowed(cfg, workspace, mount, path)
+    meta = kv_metadata(cfg, mount, path)
+    versions = []
+    for number, info in sorted((meta.get("versions") or {}).items(), key=lambda kv: -int(kv[0]))[:MAX_VERSIONS_SHOWN]:
+        info = info if isinstance(info, dict) else {}
+        destroyed = info.get("destroyed") is True
+        deleted = bool(info.get("deletion_time"))
+        versions.append(
+            {
+                "version": int(number),
+                "created_time": info.get("created_time"),
+                "deletion_time": info.get("deletion_time") or None,
+                "destroyed": destroyed,
+                "state": "destroyed" if destroyed else "deleted" if deleted else "active",
+            }
+        )
+    out = {
+        "vault": cfg.name,
+        "mount": mount,
+        "path": path,
+        "created_time": meta.get("created_time"),
+        "updated_time": meta.get("updated_time"),
+        "current_version": meta.get("current_version"),
+        "max_versions": meta.get("max_versions"),
+        "oldest_version": meta.get("oldest_version"),
+        "versions": versions,
+    }
+    if cfg.allow_metadata:
+        out["custom_metadata"] = {str(k): str(v) for k, v in (meta.get("custom_metadata") or {}).items()}
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------- check
+def check(cfg, workspace, mount: str, path: str = "", prefix: str = "") -> dict:
+    """What the AppRole may do on a path or a folder, by Vault's own answer (`sys/capabilities-self`): nothing is read. A right Fluxonata
+    refuses (the workspace's area and grants) is an error, as in every other operation."""
+    mount = clean_path(mount, "point de montage")
+    target = (path or prefix or "").strip().strip("/")
+    if target:
+        target = clean_path(target)
+    require_allowed(cfg, workspace, mount, target if path else ((target + "/") if target else ""))
+    folder = target if prefix or not path else target.rpartition("/")[0]
+    meta_path, list_path, data_path = (
+        f"{mount}/metadata/{target}",
+        f"{mount}/metadata/{folder}",
+        f"{mount}/data/{target}",
+    )
+    can_data: bool | None
+    can_meta: bool | None
+    try:
+        caps = kv_capabilities(cfg, [list_path, meta_path, data_path])
+        every = lambda c, p: "root" in c[p] or "read" in c[p]  # noqa: E731
+        can_list = "root" in caps[list_path] or "list" in caps[list_path]
+        can_meta, can_data = every(caps, meta_path), every(caps, data_path)
+        reason = (
+            f"liste : {'oui' if can_list else 'non'} ({list_path}) ; métadonnées : {'oui' if can_meta else 'non'} ({meta_path}) ; "
+            f"valeurs : {'oui' if can_data else 'non'} ({data_path})."
+        )
+    except ExternalVaultError as exc:
+        if exc.code != "VAULT_FORBIDDEN":
+            raise
+        can_data = None  # Vault will not say, and the value path must not be called to find out
+        can_list = _probe(lambda: kv_list(cfg, mount, folder))
+        can_meta = _probe(lambda: kv_metadata(cfg, mount, target)) if path else None
+        reason = "Vault ne dit pas les capacités de l'AppRole : listage et métadonnées essayés, la lecture des valeurs n'est pas vérifiable."
+    if can_data and not cfg.allow_values:
+        reason += f" Fluxonata ne livre pas de valeurs du coffre « {cfg.name} » de toute façon."
+    return {
+        "vault": cfg.name,
+        "mount": mount,
+        "path": path or prefix or "",
+        "can_list": can_list,
+        "can_read_metadata": can_meta,
+        "can_read_data": can_data,
+        "reason": reason,
+    }
+
+
+def _probe(call) -> bool:
+    try:
+        call()
+        return True
+    except ExternalVaultError as exc:
+        if exc.code in ("VAULT_FORBIDDEN",):
+            return False
+        raise
 
 
 # ------------------------------------------------------------------------------------------------------------- read
