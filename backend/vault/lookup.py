@@ -145,6 +145,16 @@ def read(cfg, workspace, mount: str, path: str, version: int | None = None, keys
         raise ExternalVaultError(
             "VAULT_KEY_MISSING", f"Clé absente de « {mount}/{path} » : {', '.join(missing)[:120]}."
         )
+    if not cfg.allow_values:  # names only: no handle, no length, no certificate: nothing here can be used or told apart
+        return {
+            "vault": cfg.name,
+            "mount": mount,
+            "path": path,
+            "version": version,
+            "keys": sorted(data),
+            "items": {},
+            "refs": {},
+        }
     items = {}
     for k in wanted:
         items[k] = describe(data[k], handle(cfg.name, mount, path, k, version) if KEY.match(k) else None)
@@ -191,6 +201,11 @@ def reveal_in(value, workspace, quote: bool = False):
     for h in handles:
         vault, mount, path, key, version = HANDLE.fullmatch(h).groups()  # type: ignore[union-attr]
         cfg = require_enabled(vault)
+        if not cfg.allow_values:
+            raise ExternalVaultError(
+                "VAULT_VALUES_REFUSED",
+                f"Le coffre « {vault} » ne livre pas de valeurs : seuls les noms des clés se lisent.",
+            )
         require_allowed(cfg, workspace, mount, path)
         data = kv_read(cfg, mount, path, int(version) or None)
         if key not in data:

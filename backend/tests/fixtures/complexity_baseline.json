@@ -43,7 +43,6 @@
   "triggers/formrules.py::check_rules": 11,
   "triggers/forms.py::post": 11,
   "triggers/views.py::post": 12,
-  "vault/external.py::test": 12,
   "vault/views.py::post": 11,
   "workflows/folder_api.py::patch": 13,
   "workflows/gitsync.py::call": 12,

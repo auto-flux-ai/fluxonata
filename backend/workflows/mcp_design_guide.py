@@ -1097,7 +1097,7 @@ TOPICS = tuple(TOPIC_SUMMARY)
 
 VAULT_GUIDE = (
     "ÉTAPE `vault` (HashiCorp Vault, plusieurs coffres possibles). Sans le débridage total de l'espace vous ne pouvez NI créer NI modifier cette étape (une personne la pose dans l'éditeur) et list_vaults n'existe pas ; avec lui, vous pouvez les deux. list_vaults donne les coffres nommables : `name`, `mount` (point de montage KV v2), "
-    "`own_prefix` (la zone propre de l'espace : `<mount>/<own_prefix>…`) et `grants` (motifs supplémentaires accordés à l'espace). L'espace ne lit que sa zone propre et ces motifs : tout autre chemin échoue "
+    "`own_prefix` (la zone propre de l'espace : `<mount>/<own_prefix>…` ; VIDE pour un coffre qui n'a pas de zone propre, par exemple un autre point de montage du même Vault lu seulement par des grants `<mount>/*`), `grants` (motifs supplémentaires accordés à l'espace), `read_only` (rien n'y est jamais écrit) et `allow_values` (false : `read` ne rend que les NOMS des clés (`keys`), sans `items` ni `refs` : aucune valeur ne peut en être utilisée ; une référence `vault-ref:` construite à la main vers ce coffre est refusée, `VAULT_VALUES_REFUSED`). Un coffre se déclare côté plate-forme, y compris en copiant la connexion (adresse, AppRole, secret_id chiffré) d'un coffre existant. L'espace ne lit que sa zone propre et ces motifs : tout autre chemin échoue "
     "(`VAULT_PATH_REFUSED`). Ne devinez jamais un chemin : cherchez d'abord. "
     'Forme : {id, type: "vault", name, vault: <nom d\'un coffre de list_vaults>, operation: "search"|"read", mount?, mode: "test"|"reel"}. '
     "`search` : prefix? (dossier, sans « / » final), contains? (le NOM de l'entrée contient ce texte : Vault ne cherche pas dans le contenu), max_entries? (1-200, 100 par défaut) ; sorties `entries` "
@@ -1109,7 +1109,7 @@ VAULT_GUIDE = (
     "Ne recopiez jamais une valeur lue ailleurs ; ne construisez pas une référence à la main si `read` peut la rendre. Un certificat se lit en clair dans `items.<clé>.pem` (utile pour surveiller son expiration : `days_left`). "
     "Lecture seule : rien n'est jamais écrit dans Vault. Mode `test` (défaut) : le coffre n'est pas contacté et la sortie est simulée ; l'essai à blanc simule toujours ; `reel` agira quand une personne publiera et lancera. "
     "Enchaînement typique : vault search (trouver l'entrée) → vault read (keys: [\"password\"]) → http avec l'en-tête `Authorization: Bearer {{ steps.lire.output.refs.password }}` → branche `error` sur chacun. "
-    "Erreurs : VAULT_UNKNOWN (coffre inexistant), VAULT_DISABLED, VAULT_PATH_REFUSED, VAULT_NOT_FOUND, VAULT_FORBIDDEN (politique de l'AppRole), VAULT_KEY_MISSING. Dites à la personne quels chemins l'espace doit pouvoir lire."
+    "Erreurs : VAULT_UNKNOWN (coffre inexistant), VAULT_DISABLED, VAULT_PATH_REFUSED, VAULT_NOT_FOUND, VAULT_FORBIDDEN (politique de l'AppRole), VAULT_KEY_MISSING, VAULT_READ_ONLY, VAULT_VALUES_REFUSED. Dites à la personne quels chemins l'espace doit pouvoir lire."
 )
 
 

@@ -212,6 +212,8 @@ def list_vaults(request, ws, args):
             "mount": c.kv_mount,
             "own_prefix": external.own_prefix(c, ws),
             "grants": list(external.grants_of(ws, c).order_by("pattern").values_list("pattern", flat=True)),
+            "read_only": c.read_only,
+            "allow_values": c.allow_values,
         }
         for c in VaultConfig.objects.filter(enabled=True).order_by("pk")
     ]

@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Coffre : second coffre sur le meme Vault (copie de la connexion, zone propre vide, lecture seule, noms de cles seulement), avertissement http**
+
+- Coffre : second coffre sur le meme Vault (copie de la connexion, zone propre vide, lecture seule, noms de cles seulement), avertissement http
+
+## Modifications
+
 **Controles personnalises : les lignes minimales d'un controle en lignes repetees recoivent aussi les valeurs d'emplacement**
 
 - Controles personnalises : les lignes minimales d'un controle en lignes repetees recoivent aussi les valeurs d'emplacement avant toute saisie

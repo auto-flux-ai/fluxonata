@@ -38,6 +38,9 @@ def _row(cfg: VaultConfig | None) -> dict:
         "namespace": cfg.namespace,
         "kv_mount": cfg.kv_mount,
         "base_prefix": cfg.base_prefix,
+        "read_only": cfg.read_only,
+        "allow_values": cfg.allow_values,
+        "http": cfg.address.lower().startswith("http://"),  # the address travels in clear: the form warns
         "auth_mount": cfg.auth_mount,
         "role_id": cfg.role_id,
         "secret_id_set": bool(cfg.secret_id_ciphertext),
@@ -58,7 +61,7 @@ class ConfigSerializer(serializers.Serializer):
     address = serializers.URLField(max_length=300)
     namespace = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     kv_mount = serializers.CharField(max_length=80, default="secret")
-    base_prefix = serializers.CharField(max_length=120, default="fluxonata")
+    base_prefix = serializers.CharField(max_length=120, default="fluxonata", allow_blank=True)
     auth_mount = serializers.CharField(max_length=80, default="approle")
     role_id = serializers.CharField(max_length=120)
     secret_id = serializers.CharField(
@@ -79,12 +82,15 @@ class ConfigSerializer(serializers.Serializer):
         return v
 
     def validate(self, d):
+        # `read_only` s'appelle comme un attribut des champs DRF : lu ici dans les données reçues, pas déclaré comme champ
+        d["read_only"] = self.initial_data.get("read_only") is True
+        d["allow_values"] = self.initial_data.get("allow_values") is not False
         for key in ("kv_mount", "auth_mount"):
             if not SEG.match(d[key].strip("/")):
                 raise serializers.ValidationError({key: "Lettres, chiffres, . _ - uniquement."})
             d[key] = d[key].strip("/")
         try:
-            d["base_prefix"] = external.clean_path(d["base_prefix"], "préfixe")
+            d["base_prefix"] = external.clean_path(d["base_prefix"], "préfixe") if d["base_prefix"].strip("/") else ""
         except external.ExternalVaultError as exc:
             raise serializers.ValidationError({"base_prefix": exc.message}) from None
         if d.get("ca_pem"):
@@ -93,6 +99,9 @@ class ConfigSerializer(serializers.Serializer):
             except ssl.SSLError:
                 raise serializers.ValidationError({"ca_pem": "Certificat illisible (format PEM attendu)."}) from None
         return d
+
+
+COPIED = ("address", "namespace", "auth_mount", "role_id", "secret_id_ciphertext", "key_id", "ca_pem", "verify_tls")
 
 
 def _named(vault: str | None) -> VaultConfig | None:
@@ -122,10 +131,25 @@ class VaultListView(_Guarded):
             raise serializers.ValidationError({"name": f"{MAX_VAULTS} coffres au plus."})
         if not VaultConfig.objects.filter(pk=1).exists():
             raise serializers.ValidationError({"name": "Déclarez d'abord le coffre principal."})
+        extra: dict = {}
+        source_name = str(request.data.get("copy_from") or "").strip()
+        if source_name:  # « copier la connexion du coffre X » : même serveur, même AppRole (le secret_id chiffré est repris tel quel, jamais lu)
+            source = VaultConfig.objects.filter(name=source_name).first()
+            if source is None or not source.secret_id_ciphertext:
+                raise serializers.ValidationError({"copy_from": "Coffre inconnu, ou sans secret_id enregistré."})
+            extra = {f: getattr(source, f) for f in COPIED}
+            extra["base_prefix"] = (
+                ""  # a copy reads another mount: no area of its own unless the administrator gives one
+            )
+        for f, kind in (("kv_mount", str), ("base_prefix", str), ("read_only", bool), ("allow_values", bool)):
+            if f in request.data:
+                extra[f] = kind(request.data[f]) if kind is str else request.data[f] is True
+        if not SEG.match(str(extra.get("kv_mount", "secret"))):
+            raise serializers.ValidationError({"kv_mount": "Lettres, chiffres, . _ - uniquement."})
         # the principal row was created with an explicit id=1: take the next free id by hand (the sequence may still be at 1)
         next_pk = (VaultConfig.objects.aggregate(m=Max("pk"))["m"] or 1) + 1
-        cfg = VaultConfig.objects.create(pk=next_pk, name=name, updated_by=request.user)
-        record("platform.vault_create", actor=request.user, name=name)
+        cfg = VaultConfig.objects.create(pk=next_pk, name=name, updated_by=request.user, **extra)
+        record("platform.vault_create", actor=request.user, name=name, copied_from=source_name or None)
         return Response(_row(cfg), status=201)
 
 
@@ -147,7 +171,17 @@ class VaultConfigView(_Guarded):
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
         cfg = _named(vault) or VaultConfig.objects.get_or_create(pk=1)[0]
-        for f in ("address", "namespace", "kv_mount", "base_prefix", "auth_mount", "role_id", "verify_tls"):
+        for f in (
+            "address",
+            "namespace",
+            "kv_mount",
+            "base_prefix",
+            "auth_mount",
+            "role_id",
+            "verify_tls",
+            "read_only",
+            "allow_values",
+        ):
             setattr(cfg, f, d[f])
         if "ca_pem" in d:
             cfg.ca_pem = d["ca_pem"].strip()
@@ -170,6 +204,8 @@ class VaultConfigView(_Guarded):
             enabled=cfg.enabled,
             address=cfg.address,
             kv_mount=cfg.kv_mount,
+            read_only=cfg.read_only,
+            allow_values=cfg.allow_values,
             secret_id_changed=bool(d.get("secret_id")),
         )
         return Response(_row(cfg))
@@ -201,7 +237,9 @@ class VaultGrantsView(_Guarded):
                 {
                     "workspace": ws.slug,
                     "name": ws.name,
-                    "own_prefix": f"{cfg.kv_mount}/{external.own_prefix(cfg, ws)}",
+                    "own_prefix": (
+                        f"{cfg.kv_mount}/{external.own_prefix(cfg, ws)}" if external.own_prefix(cfg, ws) else ""
+                    ),
                     "grants": list(external.grants_of(ws, cfg).order_by("pattern").values("pattern", "writable")),
                     "secrets": ws.secrets.filter(provider=Secret.Provider.VAULT).count(),
                 }

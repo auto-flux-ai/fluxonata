@@ -204,7 +204,6 @@
   "src/pages/library/PackagesTab.tsx",
   "src/pages/library/TestCases.tsx",
   "src/pages/platform/NetworkTab.tsx",
-  "src/pages/platform/VaultTab.tsx",
   "src/pages/runners/RunnersPanel.tsx",
   "src/pages/skills/FieldsEditor.tsx",
   "src/pages/skills/SkillAssistant.tsx",

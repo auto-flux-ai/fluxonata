@@ -214,6 +214,8 @@ class WorkspaceVaultsView(APIView):
                     "mount": cfg.kv_mount,
                     "own_prefix": external.own_prefix(cfg, ws),
                     "grants": list(external.grants_of(ws, cfg).order_by("pattern").values_list("pattern", flat=True)),
+                    "read_only": cfg.read_only,
+                    "allow_values": cfg.allow_values,
                 }
             )
         return Response({"results": rows})

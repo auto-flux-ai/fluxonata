@@ -154,7 +154,11 @@ class VaultConfig(models.Model):
     address = models.URLField(max_length=300, blank=True)
     namespace = models.CharField(max_length=120, blank=True)
     kv_mount = models.CharField(max_length=80, default="secret")  # KV v2 engine used for the secrets Fluxonata writes
-    base_prefix = models.CharField(max_length=120, default="fluxonata")  # ... under <base_prefix>/<workspace>/
+    # ... under <base_prefix>/<workspace>/. Blank: no area of its own (a vault of the root of a mount, read through grants only)
+    base_prefix = models.CharField(max_length=120, default="fluxonata", blank=True)
+    read_only = models.BooleanField(default=False)  # nothing is ever written to this vault, whatever the grants say
+    # False: a read gives the NAMES of the keys only, never a handle (so no value can be used from this vault)
+    allow_values = models.BooleanField(default=True)
     auth_mount = models.CharField(max_length=80, default="approle")
     role_id = models.CharField(max_length=120, blank=True)
     secret_id_ciphertext = models.TextField(blank=True, default="")

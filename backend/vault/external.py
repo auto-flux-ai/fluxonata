@@ -89,7 +89,9 @@ def clean_path(raw, field: str = "chemin") -> str:
 
 
 def own_prefix(cfg: VaultConfig, workspace) -> str:
-    return f"{cfg.base_prefix.strip('/')}/{workspace.slug}/"
+    """The area of the workspace in this vault, or "" when the vault has none (no base prefix: a mount read through grants only)."""
+    base = cfg.base_prefix.strip("/")
+    return f"{base}/{workspace.slug}/" if base else ""
 
 
 def pattern_regex(pattern: str) -> re.Pattern:
@@ -122,7 +124,10 @@ def grants_of(workspace, cfg: VaultConfig):
 
 def allowed(cfg: VaultConfig, workspace, mount: str, path: str, write: bool = False) -> bool:
     """May this workspace read (or write) `mount/path`? Its own KV area is always read/write; the rest needs a grant."""
-    if mount == cfg.kv_mount and path.startswith(own_prefix(cfg, workspace)):
+    if write and cfg.read_only:
+        return False
+    area = own_prefix(cfg, workspace)
+    if area and mount == cfg.kv_mount and path.startswith(area):
         return True
     full = f"{mount}/{path}"
     for g in grants_of(workspace, cfg):
@@ -132,6 +137,10 @@ def allowed(cfg: VaultConfig, workspace, mount: str, path: str, write: bool = Fa
 
 
 def require_allowed(cfg: VaultConfig, workspace, mount: str, path: str, write: bool = False) -> None:
+    if write and cfg.read_only:
+        raise ExternalVaultError(
+            "VAULT_READ_ONLY", f"Le coffre « {cfg.name} » est en lecture seule : rien n'y est écrit."
+        )
     if not allowed(cfg, workspace, mount, path, write):
         what = "écrire dans" if write else "lire"
         raise ExternalVaultError(
@@ -307,6 +316,10 @@ def kv_list(cfg: VaultConfig, mount: str, path: str) -> list[str]:
 
 
 def kv_write(cfg: VaultConfig, mount: str, path: str, values: dict) -> int:
+    if getattr(cfg, "read_only", False):
+        raise ExternalVaultError(
+            "VAULT_READ_ONLY", f"Le coffre « {cfg.name} » est en lecture seule : rien n'y est écrit."
+        )
     _, data = request(cfg, "POST", f"{mount}/data/{path}", {"data": values})
     with _lock:
         _kv_cache.clear()
@@ -315,6 +328,10 @@ def kv_write(cfg: VaultConfig, mount: str, path: str, values: dict) -> int:
 
 def kv_destroy(cfg: VaultConfig, mount: str, path: str) -> None:
     """Deletes the secret and ALL its versions (KV v2 metadata)."""
+    if getattr(cfg, "read_only", False):
+        raise ExternalVaultError(
+            "VAULT_READ_ONLY", f"Le coffre « {cfg.name} » est en lecture seule : rien n'y est effacé."
+        )
     try:
         request(cfg, "DELETE", f"{mount}/metadata/{path}")
     except ExternalVaultError as exc:
@@ -345,6 +362,11 @@ def revoke_lease(cfg: VaultConfig, lease_id: str) -> None:
 
 def configure_managed(secret: Secret, cfg: VaultConfig) -> None:
     """Points a new secret at its own place in Vault: `<mount>/<base_prefix>/<workspace>/<name>`, key `value`."""
+    if cfg.read_only or not own_prefix(cfg, secret.workspace):
+        raise ExternalVaultError(
+            "VAULT_READ_ONLY",
+            f"Le coffre « {cfg.name} » n'a pas de zone où Fluxonata écrit : choisissez le coffre principal.",
+        )
     secret.provider = Secret.Provider.VAULT
     secret.vault_mode = Secret.VaultMode.MANAGED
     secret.vault_mount = cfg.kv_mount
@@ -461,6 +483,38 @@ def destroy(secret: Secret, purge: bool) -> None:
 # ------------------------------------------------------------------------------------------------ platform checks
 
 
+def _probe(cfg: VaultConfig, step) -> bool:
+    """The checks on the KV engine, each reported by `step`: a write/read/delete probe, or (a vault nothing is written to) a listing."""
+    if cfg.read_only or not cfg.base_prefix.strip("/"):
+        # nothing is written to this vault: check what a lookup needs, the listing of the mount (metadata)
+        return step(
+            "list",
+            "Lister le point de montage (lecture seule)",
+            lambda: (kv_list(cfg, cfg.kv_mount, ""), "liste lue")[1],
+        )
+    probe = f"{cfg.base_prefix.strip('/')}/_fluxonata_check/{pysecrets.token_hex(6)}"
+    marker = pysecrets.token_hex(8)
+
+    def write():
+        kv_write(cfg, cfg.kv_mount, probe, {"value": marker})
+        return f"écriture dans {cfg.kv_mount}/{cfg.base_prefix.strip('/')}/"
+
+    def read():
+        if kv_read(cfg, cfg.kv_mount, probe).get("value") != marker:
+            raise ExternalVaultError("VAULT_BAD_RESPONSE", "La valeur relue ne correspond pas à celle écrite.")
+        return "lecture"
+
+    def cleanup():
+        kv_destroy(cfg, cfg.kv_mount, probe)
+        return "suppression"
+
+    w = step("write", "Écrire un secret d'essai (KV v2)", write)
+    r = w and step("read", "Relire ce secret", read)
+    if w:
+        step("delete", "Supprimer le secret d'essai", cleanup)
+    return bool(w and r)
+
+
 def test(cfg: VaultConfig) -> dict:
     """Walks through what Fluxonata needs and reports each step; nothing secret appears in the result."""
     steps: list[dict] = []
@@ -486,26 +540,6 @@ def test(cfg: VaultConfig) -> dict:
     ok = step("reach", "Joindre le serveur", health)
     ok = ok and step("login", "Connexion AppRole", lambda: (_login(cfg), "jeton obtenu")[1])
     if ok:
-        probe = f"{cfg.base_prefix.strip('/')}/_fluxonata_check/{pysecrets.token_hex(6)}"
-        marker = pysecrets.token_hex(8)
-
-        def write():
-            kv_write(cfg, cfg.kv_mount, probe, {"value": marker})
-            return f"écriture dans {cfg.kv_mount}/{cfg.base_prefix.strip('/')}/"
-
-        def read():
-            if kv_read(cfg, cfg.kv_mount, probe).get("value") != marker:
-                raise ExternalVaultError("VAULT_BAD_RESPONSE", "La valeur relue ne correspond pas à celle écrite.")
-            return "lecture"
-
-        def cleanup():
-            kv_destroy(cfg, cfg.kv_mount, probe)
-            return "suppression"
-
-        w = step("write", "Écrire un secret d'essai (KV v2)", write)
-        r = w and step("read", "Relire ce secret", read)
-        if w:
-            step("delete", "Supprimer le secret d'essai", cleanup)
-        ok = bool(w and r)
+        ok = _probe(cfg, step)
     forget()
     return {"ok": ok and all(s["ok"] for s in steps), "steps": steps}

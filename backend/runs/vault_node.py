@@ -47,6 +47,7 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
         "vault": name,
         "operation": op,
         "mount": _text(resolve(node.get("mount") or cfg.kv_mount, ctx), 80),
+        "allow_values": cfg.allow_values,
     }
     if op == "search":
         limit = node.get("max_entries")
@@ -72,8 +73,26 @@ def prepare(node: dict, resolve, ctx: dict, workspace_id, environment_id) -> dic
 
 def simulated_output(spec: dict) -> dict:
     if spec["operation"] == "search":
-        return {"entries": [], "count": 0, "truncated": False, "simulated": True}
+        return {
+            "vault": spec["vault"],
+            "mount": spec["mount"],
+            "entries": [],
+            "count": 0,
+            "truncated": False,
+            "simulated": True,
+        }
     keys = spec.get("keys") or []
+    if spec.get("allow_values") is False:  # the vault gives names only: the simulation does the same
+        return {
+            "vault": spec["vault"],
+            "mount": spec["mount"],
+            "path": spec["path"],
+            "version": spec.get("version"),
+            "keys": keys,
+            "items": {},
+            "refs": {},
+            "simulated": True,
+        }
     refs = {
         k: lookup.handle(spec["vault"], spec["mount"], spec["path"], k, spec.get("version"))
         for k in keys
