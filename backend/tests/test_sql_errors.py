@@ -47,6 +47,9 @@ class FakeDb:
     def close(self):
         self.closed = True
 
+    def connect(self, sock=None):  # connexion différée : la socket vient de l'adresse validée et épinglée
+        return self
+
 
 def run_mysql(monkeypatch, conn, connect=None, fail=None):
     db = FakeDb(fail)
@@ -59,6 +62,7 @@ def run_mysql(monkeypatch, conn, connect=None, fail=None):
         return db
 
     monkeypatch.setattr(pymysql, "connect", fake_connect)
+    monkeypatch.setattr(sql_node.netsec, "open_connection", lambda *a: None)
     out = sql_node._execute_mysql(None, SPEC, conn, TARGET)
     return out, seen, db
 

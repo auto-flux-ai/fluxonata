@@ -100,7 +100,7 @@ def _visible_runs(ws, user):
     qs = WorkflowRun.objects.filter(workspace=ws, parent_step__isnull=True).select_related(
         "environment", "requested_by", "workflow_version__workflow"
     )
-    return access.visible_runs(qs, user, ws)
+    return access.only_token_environments(access.visible_runs(qs, user, ws), user)
 
 
 def _since(args):
@@ -639,7 +639,7 @@ def _requests(ws, user):
     qs = RunRequest.objects.filter(workspace=ws, requested_by=user).select_related(
         "workflow_version__workflow", "environment", "decided_by"
     )
-    return access.visible(qs, user, ws, "workflow_version__workflow__folder")
+    return access.only_token_environments(access.visible(qs, user, ws, "workflow_version__workflow__folder"), user)
 
 
 def list_run_requests(request, ws, args):
@@ -670,6 +670,11 @@ def request_run(request, ws, args):
     wf = access.visible(Workflow.objects.filter(workspace=ws, slug=str(args.get("slug", ""))), request.user, ws).first()
     if wf is None:
         raise Http404()
+    allowed = access.token_environments(request.user)
+    if (
+        allowed and str(args.get("environment", "")) not in allowed
+    ):  # le jeton ne vaut que pour ses environnements (audit Z2-F14)
+        raise serializers.ValidationError({"environment": "Ce jeton n'est pas autorisé pour cet environnement."})
     req = run_requests.create(
         workspace=ws,
         user=request.user,

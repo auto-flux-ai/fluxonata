@@ -1,8 +1,8 @@
 """The « Fichier SFTP » step: list, read, write or delete a file on an SFTP server, through a connection.
 
 Safety, all server-side: the server address is checked like every outgoing call (`core.netsec`) and the connection is pinned
-to the validated address; the server's key can be pinned in the connection (`host_key_sha256`), and the fingerprint seen is
-returned in the output so it can be pinned afterwards; the password or private key is read from the vault by the worker at
+to the validated address; the server's key MUST be pinned in the connection (`host_key_sha256`; without it nothing is sent and the fingerprint seen is
+shown in the error so it can be checked and pinned); the password or private key is read from the vault by the worker at
 send time and never stored on the step; text files only, 256 KB at most each way; `write` and `delete` have an effect, so they
 are never retried. `mode: test` sends nothing."""
 
@@ -98,6 +98,23 @@ def simulated_output(spec: dict) -> dict:
     )
 
 
+def _host_key_error(pinned: str, seen: str) -> dict | None:
+    """Aucun identifiant n'est envoyé à un serveur non vérifié : l'empreinte doit être enregistrée (audit Z3-05) et correspondre."""
+    if not pinned:
+        return {
+            "code": "SFTP_HOSTKEY_UNPINNED",
+            "message": f"Aucune empreinte de clé n'est enregistrée dans la connexion : rien n'a été envoyé au serveur. Empreinte vue : {seen}.",
+            "next_step": "Vérifiez cette empreinte auprès de l'administrateur du serveur, puis enregistrez-la dans la connexion (champ « host_key_sha256 »).",
+        }
+    if pinned != seen:
+        return {
+            "code": "SFTP_HOSTKEY",
+            "message": "La clé du serveur ne correspond pas à l'empreinte enregistrée dans la connexion.",
+            "next_step": "Vérifiez le serveur : c'est peut-être une usurpation.",
+        }
+    return None
+
+
 def _fingerprint(key) -> str:
     return "SHA256:" + base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
 
@@ -154,12 +171,8 @@ def execute_spec(
         transport.start_client(timeout=10)
         seen = _fingerprint(transport.get_remote_server_key())
         pinned = str(cfg.get("host_key_sha256") or "").strip()
-        if pinned and pinned != seen:
-            return None, {
-                "code": "SFTP_HOSTKEY",
-                "message": "La clé du serveur ne correspond pas à l'empreinte enregistrée dans la connexion.",
-                "next_step": "Vérifiez le serveur : c'est peut-être une usurpation.",
-            }
+        if refused := _host_key_error(pinned, seen):
+            return None, refused
         if secret.lstrip().startswith("-----BEGIN"):
             pkey = load_private_key(
                 secret

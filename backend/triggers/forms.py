@@ -368,7 +368,9 @@ class PublicFormView(APIView):
         if version is None or not owner_may_run(owner, form.workspace, form.workflow):
             raise AuthenticationFailed("Ce formulaire n'est plus disponible.")
         if form.published_definition is not None:
-            values, problems = formengine.validate_submission(form.published_definition, values)
+            values, problems = formengine.validate_submission(
+                form.published_definition, values, offered=lookups.offered_values(form)
+            )
             if problems:
                 raise serializers.ValidationError(problems)
             values = formengine.map_inputs(form.published_definition, version.input_schema, form.input_map, values)

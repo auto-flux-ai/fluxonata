@@ -24,6 +24,7 @@ from .models import FormLookup
 log = logging.getLogger("fluxonata.forms.lookups")
 CACHE_FOR = timedelta(seconds=60)
 KEEP_FOR = timedelta(minutes=10)
+OFFER_FOR = timedelta(hours=1)  # une liste réussie reste vérifiable aussi longtemps (audit Z3-04)
 STALE_AFTER = timedelta(minutes=2)
 MAX_QUEUED_PER_FORM = 20
 MAX_PARAMS, MAX_PARAM_LEN, MAX_OPTIONS = 5, 200, 200
@@ -314,7 +315,22 @@ def sweep() -> None:
     FormLookup.objects.filter(status=FormLookup.Status.QUEUED, created_at__lt=now - STALE_AFTER).update(
         status=FormLookup.Status.FAILED, error=GENERIC_ERROR
     )
-    FormLookup.objects.filter(created_at__lt=now - KEEP_FOR).delete()
+    FormLookup.objects.exclude(status=FormLookup.Status.DONE).filter(created_at__lt=now - KEEP_FOR).delete()
+    FormLookup.objects.filter(created_at__lt=now - OFFER_FOR).delete()
+
+
+def offered_values(form) -> dict[str, set[str]]:
+    """Pour chaque liste dynamique du formulaire, les valeurs que le service a réellement proposées (recherches réussies récentes) :
+    le serveur n'accepte d'un visiteur que l'une d'elles (audit Z3-04)."""
+    out: dict[str, set[str]] = {}
+    rows = form.lookups.filter(
+        status=FormLookup.Status.DONE, kind="options", created_at__gte=timezone.now() - OFFER_FOR
+    ).only("field_key", "options")
+    for row in rows:
+        for opt in row.options or []:
+            if isinstance(opt, dict) and "value" in opt:
+                out.setdefault(row.field_key, set()).add(str(opt["value"]))
+    return out
 
 
 def run_loop(worker_id: str, stop=None, poll_seconds: float = 0.5) -> None:

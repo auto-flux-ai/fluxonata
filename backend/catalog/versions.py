@@ -118,6 +118,11 @@ class VersionInput(serializers.Serializer):
             except jsonschema.SchemaError as exc:
                 raise serializers.ValidationError({key: f"Schéma invalide : {exc.message[:150]}"}) from None
         _check_runtime(attrs)
+        if attrs["network_policy"] == "targets" and attrs["runtime"] != "ansible":
+            # le réseau de gestion de l'exploitant n'est ouvert qu'aux playbooks Ansible (audit Z4-F01)
+            raise serializers.ValidationError(
+                {"network_policy": "La politique « targets » (réseau de l'exploitant) est réservée au runtime ansible."}
+            )
         limits = {"timeout_seconds": 30, "memory_mb": 128, **attrs["limits"]}
         if not (1 <= limits["timeout_seconds"] <= 3600 and 16 <= limits["memory_mb"] <= 2048):
             raise serializers.ValidationError({"limits": "Délai : 1 à 3600 s ; mémoire : 16 à 2048 Mo."})

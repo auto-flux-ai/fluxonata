@@ -822,8 +822,20 @@ def _grid_problem(field: dict, value) -> str:
     return ""
 
 
-def validate_submission(definition: dict, values: dict) -> tuple[dict, dict[str, str]]:
-    """Returns (the values to hand to the workflow, {key: message}). Unknown and hidden keys never get through."""
+def _offered_problem(field: dict, value, offered: dict[str, set[str]] | None) -> str:
+    """Liste dynamique d'un formulaire public : seule une valeur que le service a réellement proposée est acceptée (audit Z3-04)."""
+    if offered is None or not isinstance(field.get("source"), dict) or field["type"] not in CHOICE_TYPES:
+        return ""
+    picked = value if isinstance(value, list) else [value]
+    allowed = offered.get(field["key"], set())
+    return "Choix non proposé : rechargez la liste." if any(formrules.text_of(p) not in allowed for p in picked) else ""
+
+
+def validate_submission(
+    definition: dict, values: dict, offered: dict[str, set[str]] | None = None
+) -> tuple[dict, dict[str, str]]:
+    """Returns (the values to hand to the workflow, {key: message}). Unknown and hidden keys never get through.
+    `offered` (formulaire public) : les valeurs réellement proposées par le service de chaque liste dynamique ; une autre valeur est refusée."""
     kept, shown = field_states(definition, values)
     errors: dict[str, str] = {}
     for field, state in shown:
@@ -836,6 +848,8 @@ def validate_submission(definition: dict, values: dict) -> tuple[dict, dict[str,
                 errors[key] = "Ce champ est obligatoire."
             continue
         problem = _field_problem(field, value)
+        if not problem:
+            problem = _offered_problem(field, value, offered)
         if not problem and state["options"] is not None:
             picked = value if isinstance(value, list) else [value]
             if any(formrules.text_of(p) not in state["options"] for p in picked):

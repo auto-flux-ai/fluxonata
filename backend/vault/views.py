@@ -299,8 +299,8 @@ CONFIG_FIELDS = {
     ),
     Connection.Kind.IMAP: ("host", "port", "username", "folder", "skip_tls_verify"),
     Connection.Kind.POSTGRES: ("host", "port", "database", "username", "sslmode"),
-    Connection.Kind.MYSQL: ("host", "port", "database", "username", "tls"),
-    Connection.Kind.LDAP: ("host", "port", "bind_dn", "base_dn", "tls"),
+    Connection.Kind.MYSQL: ("host", "port", "database", "username", "tls", "skip_tls_verify"),
+    Connection.Kind.LDAP: ("host", "port", "bind_dn", "base_dn", "tls", "skip_tls_verify"),
     Connection.Kind.SFTP: ("host", "port", "username", "host_key_sha256"),
     Connection.Kind.SSH: (
         "host",

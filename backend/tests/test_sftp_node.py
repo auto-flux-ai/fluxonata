@@ -119,7 +119,7 @@ def sftp_key_server(tmp_path_factory):
 @pytest.fixture
 def ws(world, sftp_server, settings):
     settings.ORCH_EGRESS_ALLOWLIST = "127.0.0.1"
-    port, _ = sftp_server
+    port, fingerprint = sftp_server
     ws = world["ws_a"]
     for slug in ACTIONS:
         make_action(ws, slug)
@@ -132,7 +132,7 @@ def ws(world, sftp_server, settings):
         label="Dépôt",
         kind="sftp",
         secret=s,
-        config={"host": "127.0.0.1", "port": str(port), "username": "robot"},
+        config={"host": "127.0.0.1", "port": str(port), "username": "robot", "host_key_sha256": fingerprint},
     )
     return ws
 
@@ -339,3 +339,16 @@ def test_key_authentication_against_a_real_sftp_server_then_simple_operations(wo
     secret.save()
     run, _ = _run(ws, world, "cle-e", operation="list", path="/depot")
     assert run.error["code"] == "SFTP_AUTH" and "BEGIN" not in str(run.error)
+
+
+def test_a_connection_without_a_pinned_key_sends_nothing_and_shows_the_fingerprint(ws, world, sftp_server):
+    """Audit Z3-05 : sans empreinte enregistrée, aucun identifiant n'est envoyé ; l'empreinte vue est donnée pour être vérifiée."""
+    conn = Connection.objects.get(name="depot")
+    Connection.objects.filter(pk=conn.pk).update(
+        config={k: v for k, v in conn.config.items() if k != "host_key_sha256"}
+    )
+    s = Secret.objects.get(name="sftppw")
+    s.set_value("mauvais")  # si le mot de passe partait, l'erreur serait SFTP_AUTH
+    s.save()
+    run, _ = _run(ws, world, "u", operation="list", path="/depot")
+    assert run.error["code"] == "SFTP_HOSTKEY_UNPINNED" and sftp_server[1] in run.error["message"]

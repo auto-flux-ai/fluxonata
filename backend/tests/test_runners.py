@@ -712,3 +712,37 @@ def test_logs_cut_inside_a_secret_by_the_runner_are_masked_at_their_start(world,
     )
     logs = Attempt.objects.get(execution=ex).logs
     assert logs == "*** puis la suite"
+
+
+def test_the_mask_list_is_frozen_at_the_claim_so_a_changed_or_deleted_secret_still_gets_masked(world, boss):
+    """Audit Z4-F02 : la liste de masquage vient de l'attribution, pas d'une nouvelle résolution à la fin."""
+    from vault.models import Secret
+
+    version = secret_action(world)
+    c = agent(new_runner(boss)["token"])
+    env = Environment.objects.get(workspace=world["ws_a"], kind="test")
+    ex = services.enqueue(
+        workspace=world["ws_a"],
+        environment=env,
+        action_version=version,
+        user=world["designer"],
+        inputs={},
+        connections={"api": "api"},
+    )
+    assert ask(c).json()["env"] == {"API_TOKEN": "sk-live-very-secret-123456"}
+    ex.refresh_from_db()
+    assert ex.mask_blob and "sk-live" not in ex.mask_blob  # figé, chiffré
+    Secret.objects.filter(workspace=world["ws_a"]).delete()  # le secret disparaît pendant l'exécution
+    c.post(
+        f"{R}/jobs/{ex.id}/complete/",
+        {
+            "attempt": 1,
+            "ok": True,
+            "result": {"echo": "sk-live-very-secret-123456"},
+            "logs": "sk-live-very-secret-123456",
+        },
+        format="json",
+    )
+    ex.refresh_from_db()
+    assert ex.result == {"echo": "***"} and "sk-live" not in Attempt.objects.get(execution=ex).logs
+    assert ex.mask_blob == ""  # rien ne reste en base après la fin

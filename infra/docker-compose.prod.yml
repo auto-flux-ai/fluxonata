@@ -20,6 +20,9 @@ x-pooled: &pooled   # api, orchestrator, worker : via PgBouncer (mode transactio
   ORCH_DB_HOST: pgbouncer
   ORCH_DB_PORT: "5432"
   ORCH_DB_POOLED: "1"
+  # compte SANS droit d'administration pour l'API, l'orchestrateur et les workers (audit Z1-F5) ; sans ORCH_DB_APP_PASSWORD (installation ancienne), le compte propriétaire sert encore
+  ORCH_DB_USER: ${ORCH_DB_APP_USER:-fluxonata}
+  ORCH_DB_PASSWORD: ${ORCH_DB_APP_PASSWORD:-${ORCH_DB_PASSWORD:?run scripts/prod-init.sh}}
 services:
   db:
     image: postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065
@@ -46,13 +49,13 @@ services:
     tmpfs: ["/tmp"]
     depends_on:
       db: { condition: service_healthy }
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py createcachetable"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py createcachetable && python manage.py ensure_app_role"]
   # Pooler de connexions (AR1.2). Image épinglée par empreinte. Le mot de passe est celui de la base (déjà dans l'environnement du service `db`).
   pgbouncer:
     image: edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://fluxonata:${ORCH_DB_PASSWORD:?run scripts/prod-init.sh}@db:5432/fluxonata
+      DATABASE_URL: postgres://${ORCH_DB_APP_USER:-fluxonata}:${ORCH_DB_APP_PASSWORD:-${ORCH_DB_PASSWORD:?run scripts/prod-init.sh}}@db:5432/fluxonata
       AUTH_TYPE: scram-sha-256
       POOL_MODE: transaction
       MAX_CLIENT_CONN: "400"      # connexions clients (API : processus × threads ; worker : un fil par boucle)

@@ -479,7 +479,9 @@ def list_caches(request, ws, args):
             "sensitive": e.sensitive,  # la valeur elle-même n'est JAMAIS renvoyée à un assistant
             "producer": producers.get(e.key),
         }
-        for e in CacheEntry.objects.filter(workspace=ws).select_related("environment").order_by("key", "id")
+        for e in access.only_token_environments(
+            CacheEntry.objects.filter(workspace=ws).select_related("environment").order_by("key", "id"), request.user
+        )
         if _match(q, e.key, producers.get(e.key) or "")
     ]
     return _ok(listing(rows, args))
@@ -491,7 +493,7 @@ def _trigger_rows(request, ws) -> list[dict]:
 
     def rows(model, kind, extra):
         qs = model.objects.filter(workspace=ws).select_related("workflow", "environment").order_by("name", "id")
-        for t in access.visible(qs, request.user, ws, "workflow__folder"):
+        for t in access.only_token_environments(access.visible(qs, request.user, ws, "workflow__folder"), request.user):
             yield {
                 "kind": kind,
                 "name": t.name,

@@ -64,6 +64,17 @@ Renseignez `ORCH_ALLOWED_HOSTS` et `ORCH_TRUSTED_ORIGINS` (ex. `https://fluxonat
 **Par défaut, `scripts/prod-init.sh` produit une configuration à cookies sécurisés** (il faut donc TLS) et `ORCH_NUM_PROXIES=1`. Pour **évaluer** la pile en HTTP simple, sans TLS : `scripts/prod-init.sh --http-eval` (ajoute `ORCH_INSECURE_COOKIES=1`, à retirer ensuite). Une installation déjà initialisée n'est pas modifiée : vérifiez que votre `infra/.env.prod` contient `ORCH_NUM_PROXIES` et, hors évaluation, aucun `ORCH_INSECURE_COOKIES`.
 **Limites de connexion** : par adresse (`ORCH_LOGIN_RATE`, 10/min) et par compte (`ORCH_LOGIN_MAX_FAILURES`, 10 échecs consécutifs par fenêtre de `ORCH_LOGIN_FAILURE_WINDOW` secondes, 900 par défaut : ensuite « Trop de tentatives », même avec le bon mot de passe, jusqu'à la fin de la fenêtre). Le compteur par compte est partagé entre les processus de l'API avec `ORCH_CACHE=db` (valeur de la pile de production).
 
+### Compte PostgreSQL de l'application
+
+Deux comptes : `ORCH_DB_USER` (propriétaire, utilisé seulement par le service `migrate`) et `ORCH_DB_APP_USER` / `ORCH_DB_APP_PASSWORD`
+(API, orchestrateur, workers, via PgBouncer). Le second lit et écrit les données mais ne peut ni créer ni modifier de table, ni supprimer ou réécrire le
+journal d'audit (seuls les liens vers la personne et l'espace peuvent être remis à vide). `scripts/prod-init.sh` génère les deux ; le service `migrate`
+crée le compte (commande `python manage.py ensure_app_role`, idempotente).
+
+**Installation existante** : ajoutez `ORCH_DB_APP_USER=fluxonata_app` et `ORCH_DB_APP_PASSWORD=<valeur aléatoire>` à `infra/.env.prod`, puis
+`docker compose ... up -d` : `migrate` crée le compte et les services s'y reconnectent. Sans ces deux lignes, le compte propriétaire sert encore à tout
+(comportement d'avant). Kubernetes : non adapté (un seul compte), voir « Durcissement et limites ».
+
 ### Points d'attention
 - **Worker** : il monte le socket Docker pour lancer les conteneurs d'actions. C'est un composant de confiance (accès au socket ≈ root sur l'hôte) : dédiez l'hôte ou durcissez-le (§8).
   Le répertoire `ORCH_WORK_DIR` doit avoir **le même chemin** sur l'hôte et dans le conteneur du worker.

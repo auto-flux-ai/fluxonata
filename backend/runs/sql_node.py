@@ -79,18 +79,25 @@ def simulated_output(spec: dict) -> dict:
     return dict(SIMULATED)
 
 
+def _mysql_ssl_args(cfg: dict) -> dict:
+    """TLS de la connexion MySQL : certificat ET nom du serveur vérifiés (audit Z3-06) ; `skip_tls_verify` à 1 pour s'en dispenser (chiffré
+    seulement : l'adresse reste validée et épinglée) ; `tls` à « disable » pour ne pas chiffrer."""
+    if (cfg.get("tls") or "require") == "disable":
+        return {}
+    import ssl
+
+    ctx = ssl.create_default_context()
+    if str(cfg.get("skip_tls_verify") or "") == "1":
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    return {"ssl": ctx}
+
+
 def _execute_mysql(sr, spec, conn, target) -> tuple[dict | None, dict | None]:
     import pymysql
     import pymysql.cursors
 
     cfg, started = conn.config, time.monotonic()
-    ssl_args: dict = {}
-    if (cfg.get("tls") or "require") != "disable":
-        import ssl
-
-        ctx = ssl.create_default_context()
-        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # encrypted; the address was validated and is pinned
-        ssl_args = {"ssl": ctx}
+    ssl_args = _mysql_ssl_args(cfg)
     try:
         login = conn.login()
     except ExternalVaultError as exc:
@@ -100,9 +107,11 @@ def _execute_mysql(sr, spec, conn, target) -> tuple[dict | None, dict | None]:
             "next_step": "Vérifiez le coffre externe (Plate-forme → Coffre externe) et le secret de la connexion.",
         }
     try:
+        # le nom de la connexion sert à la vérification du certificat ; la socket, ouverte sur l'adresse validée et épinglée, évite toute nouvelle résolution
         db = pymysql.connect(
-            host=target.ip,
+            host=str(cfg.get("host") or target.ip),
             port=target.port,
+            defer_connect=True,
             user=login[0],
             password=login[1],
             database=cfg.get("database", ""),
@@ -113,6 +122,7 @@ def _execute_mysql(sr, spec, conn, target) -> tuple[dict | None, dict | None]:
             autocommit=False,
             **ssl_args,
         )
+        db.connect(netsec.open_connection(target, 10))
     except pymysql.err.OperationalError as exc:
         why = exc.args[0] if exc.args else "erreur"
         return None, {
@@ -124,7 +134,7 @@ def _execute_mysql(sr, spec, conn, target) -> tuple[dict | None, dict | None]:
         return None, {
             "code": "SQL_ERROR",
             "message": "La base n'a pas répondu (réseau, délai ou TLS).",
-            "next_step": "Vérifiez que le serveur est joignable.",
+            "next_step": "Vérifiez que le serveur est joignable. Certificat interne ou auto-signé : ajoutez son autorité au système, ou, à défaut, mettez « skip_tls_verify » à 1 dans la connexion (chiffré, mais serveur non vérifié).",
         }
     try:
         with db.cursor() as cur:

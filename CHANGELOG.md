@@ -4,6 +4,13 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Securite : paquets, webhooks, listes dynamiques, SFTP, TLS LDAP et MySQL, masquage des secrets, compte de base d'application**
+
+- Securite : constats moyens de l'audit (paquets, webhooks, listes dynamiques, SFTP, TLS LDAP/MySQL, masquage, MCP, reseau, compte PostgreSQL)
+- Migrations : geler runs/0028 (champ mask_blob, ajout sans risque) dans la base examinee
+
+## Modifications
+
 **Architecture : suppression d'un cycle d'imports differes**
 
 - Architecture : guard_ansible dans un module sans dependance (supprime le cycle d'imports differes introduit par PUT draft)

@@ -50,6 +50,18 @@ class PackageVersionSerializer(serializers.ModelSerializer):
         return {k: len(v) for k, v in obj.manifest["contents"].items()}
 
 
+def package_hidden(rules, ws, pv) -> bool:
+    """Un paquet qui contient un workflow ou un formulaire d'un dossier privé fermé à la personne lui est caché (même règle que l'export)."""
+    from workflows.models import Workflow
+
+    contents = pv.manifest.get("contents", {})
+    wf = [r["slug"] for r in contents.get("workflows", [])]
+    fm = [r["slug"] for r in contents.get("forms", [])]
+    folders = list(Workflow.objects.filter(workspace=ws, slug__in=wf).values_list("folder", flat=True))
+    folders += list(Form.objects.filter(workspace=ws, slug__in=fm).values_list("folder", flat=True))
+    return any(not rules.allows(f, VIEW) for f in folders)
+
+
 class ExportView(APIView):
     serializer_class = ExportSerializer
 
@@ -82,18 +94,17 @@ class PackageListView(ListAPIView):
 
     def get_queryset(self):
         ws = get_workspace(self.request.user, self.kwargs["workspace"], VIEW)
-        return (
-            PackageVersion.objects.filter(package__workspace=ws)
-            .select_related("package__workspace")
-            .order_by("-created_at")
-        )
+        rules = access.rules(self.request.user, ws)
+        qs = PackageVersion.objects.filter(package__workspace=ws).select_related("package__workspace")
+        hidden = [pv.pk for pv in qs if package_hidden(rules, ws, pv)] if rules.locks else []
+        return qs.exclude(pk__in=hidden).order_by("-created_at")
 
 
 class DownloadView(APIView):
     def get(self, request, workspace, slug, version):
         ws = get_workspace(request.user, workspace, VIEW)
         pv = PackageVersion.objects.filter(package__workspace=ws, package__slug=slug, version=version).first()
-        if pv is None:
+        if pv is None or package_hidden(access.rules(request.user, ws), ws, pv):
             raise Http404()
         resp = HttpResponse(fetch(pv.archive_key), content_type="application/zip")
         resp["Content-Disposition"] = f'attachment; filename="{slug}-{version}.zip"'

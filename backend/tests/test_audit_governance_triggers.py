@@ -103,7 +103,7 @@ def test_a_webhook_of_a_deactivated_owner_is_refused_uniformly(world):
     assert post(hook, raw, headers).status_code in (200, 202)
     world["designer"].is_active = False
     world["designer"].save()
-    raw, headers = signed(hook["secret"], {}, delivery="d2")
+    raw, headers = signed(hook["secret"], {"v": "autre"}, delivery="d2")
     assert post(hook, raw, headers).status_code == 401
 
 

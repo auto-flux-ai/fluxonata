@@ -297,4 +297,4 @@ def test_a_delivery_left_without_a_run_by_the_old_behaviour_is_completed_on_retr
     WebhookDelivery.objects.create(webhook=Webhook.objects.get(), delivery_id="evt-old")  # l'état laissé par la panne
     r = post(hook, raw, h)
     assert r.status_code == 202 and WorkflowRun.objects.count() == 1
-    assert WebhookDelivery.objects.get().run_id == WorkflowRun.objects.get().id
+    assert WebhookDelivery.objects.get(delivery_id="evt-old").run_id == WorkflowRun.objects.get().id

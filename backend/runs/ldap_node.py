@@ -138,9 +138,12 @@ def execute(sr) -> tuple[dict | None, dict | None]:
             use_ssl=tls_mode == "ldaps",
             get_info=NONE,
             connect_timeout=10,
-            tls=Tls(validate=ssl.CERT_NONE)
+            tls=Tls(
+                validate=ssl.CERT_NONE if str(cfg.get("skip_tls_verify") or "") == "1" else ssl.CERT_REQUIRED,
+                valid_names=[str(cfg.get("host") or "")],  # certificat ET nom du serveur vérifiés (audit Z3-06)
+            )
             if tls_mode != "none"
-            else None,  # encrypted; the address was validated and is pinned
+            else None,
         )
         try:
             bind = conn.login("bind_dn")
@@ -198,7 +201,7 @@ def execute(sr) -> tuple[dict | None, dict | None]:
         return None, {
             "code": "LDAP_ERROR",
             "message": "L'annuaire n'a pas répondu (réseau, délai ou TLS).",
-            "next_step": "Vérifiez que le serveur est joignable.",
+            "next_step": "Vérifiez que le serveur est joignable. Certificat interne ou auto-signé : ajoutez son autorité au système, ou, à défaut, mettez « skip_tls_verify » à 1 dans la connexion (chiffré, mais serveur non vérifié).",
         }
     truncated = len(entries) > spec["max_rows"]
     rows = [

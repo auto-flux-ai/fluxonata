@@ -78,6 +78,17 @@ class Rules:
         return q
 
 
+def token_environments(user) -> list[str]:
+    """Les environnements auxquels le jeton de la personne est limité ([] : aucune limite, ou pas de jeton) — audit Z2-F14."""
+    token = getattr(user, "_token", None)
+    return list(token.environments) if token is not None and token.environments else []
+
+
+def only_token_environments(qs, user, field: str = "environment__kind"):
+    allowed = token_environments(user)
+    return qs.filter(**{f"{field}__in": allowed}) if allowed else qs
+
+
 def rules(user, workspace) -> Rules:
     return Rules(user, workspace)
 

@@ -29,11 +29,14 @@ if [ -f "$F" ]; then
     if legacy; then echo "ATTENTION : $F porte encore ORCH_EXEC_AGENT_TOKEN (visible de tous les services qui le chargent). Procédure : scripts/prod-init.sh --migrate-agent-token." >&2
     elif [ ! -f "$A" ]; then write_agent "$(agent_token)"; echo "Jeton de l'agent d'exécution créé dans $A."; fi
     echo "$F existe déjà : conservé."
+    if ! grep -q '^ORCH_DB_APP_PASSWORD=' "$F"; then
+      echo "Note : $F n'a pas de compte PostgreSQL d'application (sans droit d'administration). Pour l'adopter, ajoutez ORCH_DB_APP_USER=fluxonata_app et ORCH_DB_APP_PASSWORD=<valeur aléatoire> à $F, puis relancez la pile (docs/INSTALL.md)." >&2
+    fi
   fi
   exit 0
 fi
 cp "$ROOT/infra/.env.prod.example" "$F"; chmod 600 "$F"
-sed -i "s|^ORCH_SECRET_KEY=.*|ORCH_SECRET_KEY=$(rand)|; s|^ORCH_DB_PASSWORD=.*|ORCH_DB_PASSWORD=$(rand)|" "$F"
+sed -i "s|^ORCH_SECRET_KEY=.*|ORCH_SECRET_KEY=$(rand)|; s|^ORCH_DB_PASSWORD=.*|ORCH_DB_PASSWORD=$(rand)|; s|^ORCH_DB_APP_PASSWORD=.*|ORCH_DB_APP_PASSWORD=$(rand)|" "$F"
 if [ "$HTTP_EVAL" = 1 ]; then
   printf '# Évaluation en HTTP simple (prod-init --http-eval) : cookies non sécurisés. À RETIRER dès que TLS est en place.\nORCH_INSECURE_COOKIES=1\n' >> "$F"
   echo "ATTENTION : --http-eval : cookies non sécurisés (HTTP simple). Évaluation seulement ; pour la production, terminez TLS (docs/INSTALL.md)." >&2

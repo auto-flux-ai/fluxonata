@@ -3,6 +3,7 @@ import hmac
 import json
 import secrets
 import time
+from datetime import timedelta
 from zoneinfo import ZoneInfo, available_timezones
 
 from django.db import IntegrityError, transaction
@@ -426,7 +427,7 @@ class WebhookReceiveView(APIView):
                 raise serializers.ValidationError(problems)
             return owner, version, inputs
 
-        run, duplicate = _accept_delivery(hook, delivery_id, prepare)
+        run, duplicate = _accept_delivery(hook, delivery_id, prepare, fingerprint=sig)
         if duplicate is not None:
             return duplicate
         return Response(
@@ -442,7 +443,28 @@ def _check_owner(hook):
     return owner
 
 
-def _accept_delivery(hook, delivery_id: str, prepare):
+FINGERPRINT_WINDOW = timedelta(hours=24)  # fenêtre de rejeu d'un corps signé sans horodatage (GitHub, Jira)
+
+
+def _fingerprint_replay(hook, fingerprint: str):
+    """Une requête valide capturée ne se rejoue pas avec un autre en-tête de livraison (audit Z3-01) : l'empreinte de ce qui est SIGNÉ
+    (signature pour le type fluxonata, corps pour GitHub/Jira) est enregistrée comme une livraison de plus. Retourne la réponse « doublon » ou None."""
+    key = ("fp-" + hashlib.sha256(fingerprint.encode()).hexdigest())[:128]
+    try:
+        with transaction.atomic():
+            WebhookDelivery.objects.create(webhook=hook, delivery_id=key)
+    except IntegrityError:
+        old = WebhookDelivery.objects.select_for_update().filter(webhook=hook, delivery_id=key).first()
+        if old is None or timezone.now() - old.received_at > FINGERPRINT_WINDOW:
+            if old is not None:  # trop ancienne : la nouvelle requête la remplace
+                old.delete()
+                WebhookDelivery.objects.create(webhook=hook, delivery_id=key)
+            return None
+        return Response({"status": "duplicate", "message": "Livraison déjà traitée."}, status=200)
+    return None
+
+
+def _accept_delivery(hook, delivery_id: str, prepare, fingerprint: str | None = None):
     """Enregistre la livraison ET démarre le run dans UNE transaction (AR0.4).
 
     Avant, la livraison était validée (committée) puis le run créé ensuite : une panne entre les deux faisait répondre « déjà traitée » à la
@@ -464,6 +486,8 @@ def _accept_delivery(hook, delivery_id: str, prepare):
             if existing is None:  # supprimée entre-temps (conservation des données) : l'expéditeur réessaiera
                 raise
             delivery = existing
+        if fingerprint and (dup := _fingerprint_replay(hook, fingerprint)) is not None:
+            return None, dup
         owner, version, inputs = prepare()
         run, _ = engine.start_run(
             workspace=hook.workspace,
@@ -511,7 +535,10 @@ def _provider_receive(request, hook, body, fail):
             raise serializers.ValidationError(problems)
         return owner, version, inputs
 
-    run, duplicate = _accept_delivery(hook, delivery_id, prepare)
+    signed_body = hook.provider in ("github", "jira")  # seuls fournisseurs dont la signature couvre le corps
+    run, duplicate = _accept_delivery(
+        hook, delivery_id, prepare, fingerprint=body.decode("latin-1") if signed_body else None
+    )
     if duplicate is not None:
         return duplicate
     return Response({"run_id": str(run.id)}, status=202)

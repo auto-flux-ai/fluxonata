@@ -29,6 +29,8 @@ x-env: &env
   ORCH_DB_HOST: pgbouncer
   ORCH_DB_PORT: "5432"
   ORCH_DB_POOLED: "1"
+  ORCH_DB_USER: ${ORCH_DB_APP_USER:-fluxonata}   # compte sans droit d'administration (audit Z1-F5) ; le compte propriétaire reste celui de `migrate`
+  ORCH_DB_PASSWORD: ${ORCH_DB_APP_PASSWORD:-${ORCH_DB_PASSWORD:?run scripts/prod-init.sh}}
 x-ready: &ready
   test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready/', timeout=3)"]
   interval: 10s

@@ -66,6 +66,8 @@ class Execution(models.Model):
     cancel_requested = models.BooleanField(default=False)
     connections = models.JSONField(default=dict, blank=True)  # slot -> connection name
     limits = models.JSONField(null=True, blank=True)  # per-execution override of the version limits (script tasks)
+    # Valeurs de secret remises au runner distant, chiffrées au prêt et lues à la fin : la liste de masquage est figée à l'attribution (audit Z4-F02)
+    mask_blob = models.TextField(blank=True, default="")
     # Execution-level lease/fencing (the Postgres rows are the source of truth, no broker in P1)
     attempt_count = models.PositiveIntegerField(default=0)  # also the fencing token of the live attempt
     lease_expires_at = models.DateTimeField(null=True, blank=True, db_index=True)

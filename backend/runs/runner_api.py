@@ -105,6 +105,33 @@ def _spec(execution: Execution, attempt: int, env: dict, inputs: dict, support_f
     }
 
 
+def _freeze_mask(execution, to_mask: list[str]) -> None:
+    """Fige, chiffrée, la liste de ce qui sera masqué à la fin : un secret changé ou une résolution en échec entre-temps ne démasque rien."""
+    if not to_mask:
+        return
+    from vault import crypto
+
+    blob = crypto.encrypt(json.dumps(sorted(set(to_mask))), "run-mask")[1]
+    Execution.objects.filter(pk=execution.pk).update(mask_blob=blob)
+
+
+def _mask_list(ex) -> list[str]:
+    """Les valeurs figées à l'attribution, plus celles que le coffre donne maintenant ; si rien n'est connu, `None` (on ne publie rien en clair)."""
+    from vault import crypto
+
+    frozen: list[str] = []
+    if ex.mask_blob:
+        try:
+            frozen = json.loads(crypto.decrypt(ex.mask_blob, "run-mask"))
+        except Exception:  # noqa: BLE001 - clé absente ou donnée illisible : traité comme une liste inconnue
+            frozen = []
+    try:
+        _, now = resolve_env(ex, ex.action_version, audit=False)  # the platform masks, not the runner
+    except InjectionError:
+        now = []
+    return sorted(set(frozen) | set(now))
+
+
 def _claim_one(runner: Runner) -> dict | None:
     while True:
         claimed = services.claim_next(f"runner:{runner.name}", runner)
@@ -112,7 +139,7 @@ def _claim_one(runner: Runner) -> dict | None:
             return None
         execution, attempt = claimed
         try:
-            env, _ = resolve_env(execution, execution.action_version)  # decrypted here, handed to THIS job only
+            env, to_mask = resolve_env(execution, execution.action_version)  # decrypted here, handed to THIS job only
         except InjectionError as exc:
             services.complete_attempt(
                 execution.id,
@@ -142,6 +169,7 @@ def _claim_one(runner: Runner) -> dict | None:
                 },
             )
             continue
+        _freeze_mask(execution, to_mask)
         return _spec(execution, attempt, env, inputs, support)
 
 
@@ -294,11 +322,16 @@ class JobCompleteView(RunnerView):
                 logs=logs,
                 exit_code=d["exit_code"],
             )
-        try:
-            _, to_mask = resolve_env(ex, ex.action_version, audit=False)  # the platform masks, not the runner
-        except InjectionError:
-            to_mask = []
-        if not finalize_attempt(ex, d["attempt"], outcome, to_mask):
+        to_mask = _mask_list(ex)
+        if not to_mask and ex.action_version.secrets_required and ex.connections:
+            # des secrets avaient été remis au runner mais aucune liste de masquage n'est disponible : rien n'est publié en clair
+            outcome.logs = "[journal retiré : les secrets de la tâche n'ont pas pu être résolus pour le masquage]"
+            if outcome.ok:
+                outcome.result = {}
+        finalized = finalize_attempt(ex, d["attempt"], outcome, to_mask)
+        if finalized and ex.mask_blob:
+            Execution.objects.filter(pk=ex.pk).update(mask_blob="")  # les valeurs figées ne restent pas en base
+        if not finalized:
             return Response(
                 {"error": {"code": "stale", "message": "Résultat tardif ignoré.", "details": None}}, status=409
             )
