@@ -16,6 +16,7 @@
   "audit/0001_initial",
   "bundles/0001_initial",
   "bundles/0002_trustedkey",
+  "bundles/0003_deploy_publication",
   "catalog/0001_initial",
   "catalog/0002_alter_actionversion_network_policy",
   "catalog/0003_actionversion_secrets_required",

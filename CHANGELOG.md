@@ -2,6 +2,13 @@
 
 Changements notables de Fluxonata, du plus récent au plus ancien.
 
+## Modifications
+
+**Publication d'un workflow vers un autre serveur ; dependance react-router-dom corrigee**
+
+- Publication vers un autre serveur : un workflow et ses dependances (sous-workflows, actions, formulaires) partent signes vers la production, apres verification a blanc et approbation d'un administrateur ; envoi et reception fermes par defaut, serveurs cibles et jeton chiffre reglables dans Plate-forme → Publication
+- Dependances : react-router-dom 7.18.4 → 7.18.7 (corrige deux avis eleves sur react-router ; npm audit : 0 vulnerabilite)
+
 ## v0.38.8
 
 **Plate-forme : onglet Environnements (ouvrir ou fermer dev, recette, production depuis l'interface), plus de bandeau d'alerte avec un seul environnement**

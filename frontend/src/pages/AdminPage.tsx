@@ -9,6 +9,7 @@ import { GroupsTab } from "./admin/GroupsTab";
 import { HealthTab } from "./admin/HealthTab";
 import { MembersTab } from "./admin/MembersTab";
 import { PolicyTab } from "./admin/PolicyTab";
+import { PublicationsTab } from "./admin/PublicationsTab";
 import { TokensTab } from "./admin/TokensTab";
 import { SecretsTab } from "./admin/SecretsTab";
 import { RunnersPanel } from "./runners/RunnersPanel";
@@ -33,6 +34,7 @@ export function AdminPage() {
         { id: "secrets", label: "Secrets", content: <SecretsTab /> },
         { id: "runners", label: "Runners", content: <RunnersPanel mode="workspace" /> },
         { id: "policy", label: "Politiques", content: <PolicyTab /> },
+        { id: "publications", label: "Publications reçues", content: <PublicationsTab /> },
         { id: "git", label: "Git", content: <GitTab /> },
         { id: "audit", label: "Audit", content: <AuditTab /> },
         { id: "ai", label: "Assistant IA", content: <AiTab /> },

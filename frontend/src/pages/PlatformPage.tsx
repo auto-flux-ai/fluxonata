@@ -9,6 +9,7 @@ import { Tabs } from "../components/Tabs";
 import { Kpi } from "./OpsCharts";
 import { BrandingTab } from "./platform/BrandingTab";
 import { EnvironmentsTab } from "./platform/EnvironmentsTab";
+import { PublicationTab } from "./platform/PublicationTab";
 import { MailTab } from "./platform/MailTab";
 import { NetworkTab } from "./platform/NetworkTab";
 import { SsoTab } from "./platform/SsoTab";
@@ -25,7 +26,7 @@ const P = "/platform";
 const ACTION_LABEL: Record<string, string> = {
   "platform.workspace_create": "Espace créé", "platform.workspace_rename": "Espace renommé", "platform.workspace_archive": "Espace archivé", "platform.workspace_restore": "Espace restauré",
   "platform.workspace_admin_grant": "Administrateur d'espace ajouté", "platform.workers_purge": "Processus arrêtés oubliés", "platform.admin_grant": "Administrateur de plate-forme ajouté", "platform.admin_revoke": "Administrateur de plate-forme retiré",
-  "platform.environments_set": "Environnements ouverts modifiés", "platform.egress_add": "Adresse interne autorisée", "platform.egress_remove": "Adresse interne retirée", "platform.vault_configure": "Coffre externe configuré", "platform.mail_settings": "Notifications e-mail configurées", "platform.mail_test": "E-mail d'essai demandé", "platform.sso_create": "Fournisseur SSO créé", "platform.sso_update": "Fournisseur SSO modifié", "platform.sso_delete": "Fournisseur SSO supprimé", "platform.sso_rules": "Règles de droits SSO modifiées", "platform.sso_test": "Fournisseur SSO testé", "platform.vault_test": "Coffre externe testé", "platform.branding_update": "Image de marque modifiée", "platform.branding_asset_set": "Logo ou icône changé", "platform.branding_asset_remove": "Logo ou icône retiré", "platform.branding_reset": "Image de marque rétablie", "platform.vault_grants": "Accès au coffre externe modifiés",
+  "platform.environments_set": "Environnements ouverts modifiés", "platform.deploy_options": "Publication entre serveurs réglée", "platform.deploy_target_create": "Serveur cible de publication ajouté", "platform.deploy_target_update": "Serveur cible de publication modifié", "platform.deploy_target_delete": "Serveur cible de publication supprimé", "platform.deploy_target_test": "Serveur cible de publication testé", "platform.egress_add": "Adresse interne autorisée", "platform.egress_remove": "Adresse interne retirée", "platform.vault_configure": "Coffre externe configuré", "platform.mail_settings": "Notifications e-mail configurées", "platform.mail_test": "E-mail d'essai demandé", "platform.sso_create": "Fournisseur SSO créé", "platform.sso_update": "Fournisseur SSO modifié", "platform.sso_delete": "Fournisseur SSO supprimé", "platform.sso_rules": "Règles de droits SSO modifiées", "platform.sso_test": "Fournisseur SSO testé", "platform.vault_test": "Coffre externe testé", "platform.branding_update": "Image de marque modifiée", "platform.branding_asset_set": "Logo ou icône changé", "platform.branding_asset_remove": "Logo ou icône retiré", "platform.branding_reset": "Image de marque rétablie", "platform.vault_grants": "Accès au coffre externe modifiés",
 };
 const msg = (e: unknown) => ((e as ApiError | null)?.message ?? "");
 
@@ -231,6 +232,7 @@ export function PlatformPage() {
         { id: "sso", label: "Authentification (SSO)", content: <SsoTab /> },
         { id: "vault", label: "Coffre externe", content: <VaultTab /> },
         { id: "environments", label: "Environnements", content: <EnvironmentsTab /> },
+        { id: "publication", label: "Publication", content: <PublicationTab /> },
         { id: "network", label: "Réseau", content: <NetworkTab /> },
         { id: "mail", label: "Notifications e-mail", content: <MailTab /> },
         { id: "branding", label: "Image de marque", content: <BrandingTab /> },

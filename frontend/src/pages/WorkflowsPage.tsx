@@ -14,6 +14,7 @@ import { Overlay } from "../components/Overlay";
 import { PageHeader } from "../components/PageHeader";
 import { BulkPublish } from "../components/BulkPublish";
 import { DeleteDialog } from "../components/DeleteDialog";
+import { PublishToServer } from "../components/PublishToServer";
 import { useApp } from "../context";
 import { formatDate } from "../i18n";
 import { TagFilter, TagInput, TagList } from "../components/Tags";
@@ -45,6 +46,14 @@ export function WorkflowsPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState(false);
   const [deleting, setDeleting] = useState<WorkflowSummary | null>(null);
+  const [sending, setSending] = useState<WorkflowSummary | null>(null);
+  const targets = useQuery({
+    queryKey: ["deploy-targets", workspace.slug],
+    queryFn: () => api<{ enabled: boolean; results: { id: number; name: string }[] }>(`/workspaces/${workspace.slug}/deploy/targets/`),
+    enabled: can("publish"),
+    staleTime: 60_000,
+  });
+  const deployOn = !!targets.data?.enabled && targets.data.results.length > 0;
   const { data, isLoading, isError } = useQuery({
     queryKey: ["workflows", workspace.slug],
     refetchOnMount: "always",
@@ -164,6 +173,7 @@ export function WorkflowsPage() {
               onDone={() => setPicked(new Set())}
             />
           )}
+          {sending && <PublishToServer slug={sending.slug} name={sending.name} onClose={() => setSending(null)} />}
           {deleting && (
             <DeleteDialog
               kind="workflow"
@@ -320,6 +330,11 @@ export function WorkflowsPage() {
                         <Link className="icon-btn icon-btn-primary" to={`/workflows/${w.slug}/run`} aria-label={`Lancer ${w.name}`} title="Lancer">
                           <RowIcon name="play" />
                         </Link>
+                      )}{" "}
+                      {w.latest_version && can("publish") && deployOn && (
+                        <button type="button" className="icon-btn" onClick={() => setSending(w)} aria-label={`Publier ${w.name} vers un autre serveur`} title="Publier vers un autre serveur">
+                          <span aria-hidden="true">⇪</span>
+                        </button>
                       )}{" "}
                       {can("edit") && w.folder_level !== "view" && (
                         <button type="button" className="icon-btn" onClick={() => setDeleting(w)} aria-label={`Supprimer ${w.name}`} title="Supprimer">
