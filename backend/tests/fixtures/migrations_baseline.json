@@ -80,6 +80,7 @@
   "tenancy/0019_assistant_auto_run",
   "tenancy/0020_assistant_unrestricted",
   "tenancy/0021_max_subworkflow_depth",
+  "tenancy/0022_platform_option",
   "triggers/0001_initial",
   "triggers/0002_public_forms",
   "triggers/0003_poll_triggers",

@@ -20,6 +20,7 @@ urlpatterns = [
     path("platform/branding/", br.BrandingAdminView.as_view()),
     path("platform/branding/reset/", br.BrandingResetView.as_view()),
     path("platform/branding/assets/<slug:kind>/", br.BrandingAssetAdminView.as_view()),
+    path("platform/environments/", pf.EnvironmentsView.as_view()),
     path("platform/egress/", pf.EgressView.as_view()),
     path("platform/egress/<int:pk>/", pf.EgressDetailView.as_view()),
     path("platform/audit/", pf.PlatformAuditView.as_view()),

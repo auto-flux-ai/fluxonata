@@ -1074,6 +1074,48 @@
                 }
             }
         },
+        "/api/v1/platform/environments/": {
+            "get": {
+                "operationId": "platform_environments_retrieve",
+                "description": "Les environnements ouverts sur CE serveur. Un serveur de production n'en garde qu'un ; les autres disparaissent de l'interface et\nde toute création de lancement (les exécutions déjà faites restent lisibles). Modifiable ici seulement, par les administrateurs de la\nplate-forme, chaque changement est tracé ; il s'applique en quelques secondes à tous les processus.",
+                "tags": [
+                    "platform"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "platform_environments_update",
+                "description": "Les environnements ouverts sur CE serveur. Un serveur de production n'en garde qu'un ; les autres disparaissent de l'interface et\nde toute création de lancement (les exécutions déjà faites restent lisibles). Modifiable ici seulement, par les administrateurs de la\nplate-forme, chaque changement est tracé ; il s'applique en quelques secondes à tous les processus.",
+                "tags": [
+                    "platform"
+                ],
+                "security": [
+                    {
+                        "bearerToken": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
         "/api/v1/platform/mail/": {
             "get": {
                 "operationId": "platform_mail_retrieve",

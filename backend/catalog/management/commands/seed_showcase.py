@@ -819,7 +819,7 @@ class Command(BaseCommand):
             ws.archived_at = None
             ws.save(update_fields=["archived_at"])
         for kind, name in (("dev", "Développement"), ("test", "Recette"), ("prod", "Production")):
-            Environment.objects.get_or_create(workspace=ws, kind=kind, defaults={"name": name})
+            Environment.all_objects.get_or_create(workspace=ws, kind=kind, defaults={"name": name})
         users = {}
         for username, role in USERS:
             user, created = User.objects.get_or_create(username=username)

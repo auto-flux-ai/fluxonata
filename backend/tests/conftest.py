@@ -23,6 +23,16 @@ def _clear_cache():
 
 
 @pytest.fixture(autouse=True)
+def _reset_active_environments():
+    """Le réglage « environnements ouverts » est lu en base et gardé quelques secondes : rien ne doit passer d'un test à l'autre."""
+    from tenancy.models import reset_active_environments_cache
+
+    reset_active_environments_cache()
+    yield
+    reset_active_environments_cache()
+
+
+@pytest.fixture(autouse=True)
 def _no_ambient_egress_allowlist(settings):
     """The developer's .env may allow some hosts (a local Vault, an Ollama server): tests must not depend on it. A test that
     needs a host allowed sets `settings.ORCH_EGRESS_ALLOWLIST` itself."""

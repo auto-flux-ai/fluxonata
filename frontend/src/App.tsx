@@ -11,6 +11,7 @@ import { NavIcon } from "./components/NavIcon";
 import { FormIcon } from "./forms/FormIcon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { EnvMode } from "./EnvMode";
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { api, type ApiError, type Me } from "./api";
 import { AppContext } from "./context";
@@ -146,7 +147,8 @@ export function App() {
       : <p className="center">Aucun espace n'est associé à votre compte.</p>;
   }
   const environment = workspace.environments.some((e) => e.kind === env) ? env : (workspace.environments[0]?.kind ?? "test");
-  const isProd = environment === "prod";
+  const single = workspace.environments.length === 1; // serveur à un seul environnement (ex. production) : rien à signaler, pas d'alerte
+  const isProd = environment === "prod" && !single;
 
   // The « Catalogue » role has nothing but the catalog and its own runs: the menu, the routes and the home page say so (the server enforces it)
   const catalogOnly = workspace.permissions.includes("catalog") && !workspace.permissions.includes("view");
@@ -174,7 +176,7 @@ export function App() {
               {me.workspaces.map((w) => <option key={w.slug} value={w.slug}>{w.name}</option>)}
             </select>
           </label>
-          <label className={`ctx-field ctx-env ${isProd ? "env-prod" : "env-test"}`}>
+          <label className={`ctx-field ctx-env ${single ? "env-neutral" : isProd ? "env-prod" : "env-test"}`}>
             <span className="ctx-label">{t("ctx.environment")}</span>
             <span className="env-dot" aria-hidden="true" />
             <select value={environment} onChange={(e) => setEnv(e.target.value)}>
@@ -192,7 +194,8 @@ export function App() {
     >
       <ToastProvider>
       <a href="#main" className="skip">{t("app.skip")}</a>
-      {phone && <div className={`env-stripe ${isProd ? "env-prod" : "env-test"}`} aria-hidden="true" />}
+      {phone && !single && <div className={`env-stripe ${isProd ? "env-prod" : "env-test"}`} aria-hidden="true" />}
+      <EnvMode single={single} />
       <header className="topbar">
         <button type="button" className="icon-btn sidebar-toggle" aria-expanded={!collapsed} aria-controls="sidebar" aria-label={collapsed ? "Déplier la navigation" : "Replier la navigation"} title={collapsed ? "Déplier le menu de gauche" : "Replier le menu de gauche"} onClick={() => setCollapsed(!collapsed)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />{collapsed ? <path d="M13.5 10l2 2-2 2" /> : <path d="M16 10l-2 2 2 2" />}</svg>

@@ -14,7 +14,20 @@ from rest_framework.views import APIView
 from audit.models import AuditEvent, record
 from core import netsec
 
-from .models import EgressHost, Environment, Membership, Organization, Role, Workspace
+from .models import (
+    ACTIVE_ENVIRONMENTS_KEY,
+    ALL_ENVIRONMENT_KINDS,
+    EgressHost,
+    Environment,
+    Membership,
+    Organization,
+    PlatformOption,
+    Role,
+    Workspace,
+    active_environment_kinds,
+    clean_kinds,
+    reset_active_environments_cache,
+)
 from .permissions import require_platform_admin
 
 User = get_user_model()
@@ -28,7 +41,7 @@ def _workspace_row(w: Workspace) -> dict:
         "organization": w.organization.name,
         "members": w.memberships.count(),
         "admins": list(w.memberships.filter(role=Role.ADMIN).values_list("user__username", flat=True)),
-        "environments": [e.kind for e in w.environments.order_by("kind")],
+        "environments": [e.kind for e in Environment.all_objects.filter(workspace=w).order_by("kind")],
         "archived": w.archived_at is not None,
         "archived_at": w.archived_at,
     }
@@ -69,7 +82,7 @@ class WorkspacesView(_Guarded):
         )
         ws = Workspace.objects.create(organization=org, name=d["name"], slug=d["slug"])
         for kind, name in ENVIRONMENTS:
-            Environment.objects.create(workspace=ws, kind=kind, name=name)
+            Environment.all_objects.create(workspace=ws, kind=kind, name=name)
         Membership.objects.create(user=admin, workspace=ws, role=Role.ADMIN)
         record("platform.workspace_create", actor=request.user, workspace=ws, target=ws, admin=admin.username)
         return Response(_workspace_row(ws), status=201)
@@ -247,3 +260,52 @@ class EgressDetailView(_Guarded):
         netsec.reset_allowlist_cache()
         record("platform.egress_remove", actor=request.user, host=host)
         return Response(status=204)
+
+
+def _busy_runs(kind: str) -> int:
+    """Exécutions en attente ou en cours dans cet environnement, tous espaces confondus (modèle lu à la demande : `tenancy` n'importe pas `runs`)."""
+    from django.apps import apps
+
+    run = apps.get_model("runs", "WorkflowRun")
+    return run.objects.filter(environment__kind=kind, status__in=("queued", "running", "compensating")).count()
+
+
+class EnvironmentsView(_Guarded):
+    """Les environnements ouverts sur CE serveur. Un serveur de production n'en garde qu'un ; les autres disparaissent de l'interface et
+    de toute création de lancement (les exécutions déjà faites restent lisibles). Modifiable ici seulement, par les administrateurs de la
+    plate-forme, chaque changement est tracé ; il s'applique en quelques secondes à tous les processus."""
+
+    def get(self, request):
+        active = active_environment_kinds()
+        names = dict(ENVIRONMENTS)
+        return Response(
+            {
+                "results": [
+                    {"kind": k, "name": names[k], "active": k in active, "busy_runs": _busy_runs(k)}
+                    for k in ALL_ENVIRONMENT_KINDS
+                ]
+            }
+        )
+
+    @transaction.atomic
+    def put(self, request):
+        raw = request.data.get("active")
+        wanted = clean_kinds(raw)
+        if not isinstance(raw, list) or len(wanted) != len({str(k).strip().lower() for k in raw}) or not wanted:
+            raise serializers.ValidationError(
+                {"active": "Gardez au moins un environnement ouvert (développement, recette ou production)."}
+            )
+        before = active_environment_kinds()
+        for kind in before:
+            if kind not in wanted and (busy := _busy_runs(kind)):
+                raise serializers.ValidationError(
+                    {
+                        "active": f"{busy} exécution(s) sont encore en cours en « {dict(ENVIRONMENTS)[kind]} » : attendez leur fin ou annulez-les avant de fermer cet environnement."
+                    }
+                )
+        PlatformOption.objects.update_or_create(
+            key=ACTIVE_ENVIRONMENTS_KEY, defaults={"value": {"kinds": list(wanted)}, "updated_by": request.user}
+        )
+        reset_active_environments_cache()
+        record("platform.environments_set", actor=request.user, active=list(wanted), before=list(before))
+        return self.get(request)

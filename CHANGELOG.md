@@ -2,6 +2,12 @@
 
 Changements notables de Fluxonata, du plus récent au plus ancien.
 
+## v0.38.8
+
+**Plate-forme : onglet Environnements (ouvrir ou fermer dev, recette, production depuis l'interface), plus de bandeau d'alerte avec un seul environnement**
+
+- Plate-forme : onglet Environnements (ouvrir ou fermer dev, recette, production depuis l'interface) ; un serveur a un seul environnement ouvert : plus de bandeau ni de couleurs d'alerte
+
 ## v0.38.7
 
 **Planifications : formulaire en clair (frequence, jours, heure, fuseau, prochains lancements, champs d'entree du workflow)**

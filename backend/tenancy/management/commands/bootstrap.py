@@ -34,7 +34,7 @@ class Command(BaseCommand):
             organization=o, slug=workspace, defaults={"name": workspace.capitalize()}
         )
         for kind, name in (("dev", "Développement"), ("test", "Recette"), ("prod", "Production")):
-            Environment.objects.get_or_create(workspace=ws, kind=kind, defaults={"name": name})
+            Environment.all_objects.get_or_create(workspace=ws, kind=kind, defaults={"name": name})
         user, created = User.objects.get_or_create(username=admin_user)
         if created:
             pw = os.environ.get(password_env, "") if password_env else secrets.token_urlsafe(16)

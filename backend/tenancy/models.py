@@ -1,3 +1,5 @@
+import time
+
 from django.conf import settings
 from django.db import models
 
@@ -42,11 +44,71 @@ class Workspace(models.Model):
         return self.name
 
 
+ALL_ENVIRONMENT_KINDS = ("dev", "test", "prod")
+
+
+class PlatformOption(models.Model):
+    """Un réglage de la plate-forme entière, modifiable depuis l'interface (Plate-forme) par les administrateurs de la plate-forme :
+    aucun fichier à éditer. `value` est du JSON ; chaque clé est documentée là où elle est lue."""
+
+    key = models.CharField(max_length=60, unique=True)
+    value = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+
+ACTIVE_ENVIRONMENTS_KEY = "active_environments"
+_ACTIVE_TTL = 5.0  # secondes : l'API, l'orchestrateur et les workers suivent un changement sans redémarrage
+_active_cache: dict = {"at": float("-inf"), "kinds": ALL_ENVIRONMENT_KINDS}
+
+
+def reset_active_environments_cache() -> None:
+    _active_cache["at"] = float("-inf")
+
+
+def clean_kinds(raw) -> tuple[str, ...]:
+    """Les types connus de `raw`, dans l'ordre dev, test, prod ; vide si aucun n'est reconnu."""
+    wanted = {str(k).strip().lower() for k in raw} if isinstance(raw, (list, tuple, set)) else set()
+    return tuple(k for k in ALL_ENVIRONMENT_KINDS if k in wanted)
+
+
+def active_environment_kinds() -> tuple[str, ...]:
+    """Les environnements ouverts sur ce serveur (Plate-forme → Environnements). Sans réglage, ou si la base ne peut pas être lue, les
+    trois sont ouverts : mieux vaut un serveur trop permissif qu'un serveur qui n'offre plus rien."""
+    if time.monotonic() - _active_cache["at"] < _ACTIVE_TTL:
+        return _active_cache["kinds"]
+    kinds = ALL_ENVIRONMENT_KINDS
+    try:
+        row = PlatformOption.objects.filter(key=ACTIVE_ENVIRONMENTS_KEY).values_list("value", flat=True).first()
+        if row is not None:
+            kinds = clean_kinds(row.get("kinds") if isinstance(row, dict) else None) or ALL_ENVIRONMENT_KINDS
+    except Exception:  # noqa: BLE001 - table absente (migration en cours), base indisponible : on garde ce qu'on savait
+        kinds = _active_cache["kinds"]
+    _active_cache.update(at=time.monotonic(), kinds=kinds)
+    return kinds
+
+
+class ActiveEnvironmentManager(models.Manager):
+    """`Environment.objects` ne rend que les environnements ouverts sur ce serveur : un environnement désactivé est « indisponible »
+    partout (listes, lancements, déclencheurs). Les liens directs (`run.environment`) ne passent pas par ce gestionnaire :
+    l'historique reste lisible."""
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        kinds = active_environment_kinds()
+        return qs if len(kinds) == len(ALL_ENVIRONMENT_KINDS) else qs.filter(kind__in=kinds)
+
+
 class Environment(models.Model):
     class Kind(models.TextChoices):
         DEV = "dev", "Développement"
         TEST = "test", "Recette"
         PROD = "prod", "Production"
+
+    objects = ActiveEnvironmentManager()
+    all_objects = models.Manager()  # tous les environnements, désactivés compris (création d'un espace, administration)
 
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="environments")
     name = models.CharField(max_length=80)

@@ -1176,3 +1176,10 @@ main.login .login-sso-error { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .processing-ring { animation: none; border-top-color: var(--border, #d8dee6); border-left-color: var(--accent, #0f7085); } }
 .guided-done { margin: 12px 0; }
 .guided-done dl { margin: 0; }
+
+/* Serveur à un seul environnement (ORCH_ACTIVE_ENVIRONMENTS) : « Production » est le fonctionnement normal, pas une alerte. */
+.ctx-env.env-neutral .env-dot { color: var(--muted); }
+:root[data-env-single] .env-prod { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+:root[data-env-single] .run-env-prod { background: transparent; border-color: var(--border); }
+:root[data-env-single] .run-env-prod .run-chip-dot { background: var(--muted); }
+:root[data-env-single] .prod-banner { display: none; }

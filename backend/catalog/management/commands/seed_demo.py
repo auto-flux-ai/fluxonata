@@ -37,7 +37,7 @@ class Command(BaseCommand):
         org, _ = Organization.objects.get_or_create(slug="demo", defaults={"name": "Organisation démo"})
         ws, _ = Workspace.objects.get_or_create(organization=org, slug="demo", defaults={"name": "Espace démo"})
         for kind, name in (("test", "Recette"), ("prod", "Production")):
-            Environment.objects.get_or_create(workspace=ws, kind=kind, defaults={"name": name})
+            Environment.all_objects.get_or_create(workspace=ws, kind=kind, defaults={"name": name})
         users = {}
         for username, role in DEMO_USERS:
             user, created = User.objects.get_or_create(username=username)
