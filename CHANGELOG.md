@@ -6,6 +6,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 **Mise a jour**
 
+- Editeur : ajouter un traitement d'erreur directement depuis « Etapes suivantes »
+
+## Modifications
+
+**Mise a jour**
+
 - Securite : Django 6.1.2 -> 6.1.4 (corrige notamment une injection SQL dans les filtres range/in et une ecriture de fichier via RasterField)
 - Maintenabilite du moteur : preparation Ansible isolee, mise en file commune, frontieres runs/workflows clarifiees
 

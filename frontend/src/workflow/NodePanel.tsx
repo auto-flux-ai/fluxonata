@@ -36,6 +36,7 @@ import { ChildVersionField, useChildVersions } from "./ChildVersion";
 import { edgeText, NODE_LABELS, type EdgeLabel, type Graph, type GraphNode, type Issue, type SwitchCase } from "./types";
 import { HelpTip } from "../components/HelpTip";
 import { keyed } from "../components/keyed";
+import { ErrorLinkSection } from "./ErrorLinkSection";
 import { ReadRegion } from "../components/ReadRegion";
 
 interface Props {
@@ -156,6 +157,14 @@ export function NodePanel(p: Props) {
               ))}
             </select>
           </div>
+        )}
+        {labelsFor().includes("error") && (
+          <ErrorLinkSection
+            hasErrorLink={outgoing.some((e) => e.label === "error")}
+            targets={targets}
+            hasLinkedSteps={outgoing.length > 0}
+            onAdd={(to) => p.onConnect(to, "error")}
+          />
         )}
       </fieldset>
     </>
