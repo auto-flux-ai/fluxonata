@@ -81,3 +81,37 @@ describe("Contrôle : valeur par défaut d'un sous-champ reprise d'un emplacemen
     expect(select("Policy storage").value).toBe("bronze");
   });
 });
+
+describe("Contrôle imbriqué : un emplacement valeur reprend un sous-champ voisin (@clé)", () => {
+  const disks = {
+    version: 1,
+    mode: "group",
+    slots: { policy: { label: "Policy", kind: "value" } },
+    parts: [{ key: "disk_policy", type: "select", label: "Policy du disque", options: POLICIES, default_from: "policy" }],
+  };
+  const vm = {
+    version: 1,
+    mode: "group",
+    parts: [
+      { key: "storage", type: "select", label: "Politique de stockage", options: POLICIES },
+      {
+        key: "disks",
+        type: "custom",
+        label: "Disques",
+        slot_map: { policy: "@storage" },
+        control: { ref: "disks", version: "1.0.0", name: "Disques", spec: disks },
+      },
+    ],
+  };
+  const def = definition({ key: "vm", type: "custom", label: "VM", control: { ref: "vm", version: "1.0.0", name: "VM", spec: vm } });
+
+  it("le disque reçoit la politique choisie dans la machine, et reste modifiable", async () => {
+    render(<Host def={def} />);
+    expect(select("Policy du disque").value).toBe("");
+    fireEvent.change(select("Politique de stockage"), { target: { value: "silver" } });
+    await waitFor(() => expect(select("Policy du disque").value).toBe("silver"));
+    fireEvent.change(select("Policy du disque"), { target: { value: "bronze" } });
+    fireEvent.change(select("Politique de stockage"), { target: { value: "gold" } });
+    expect(select("Policy du disque").value).toBe("bronze");
+  });
+});

@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Controles : reprise de la valeur d'un sous-champ voisin**
+
+- Controles : un controle imbrique reprend la valeur d'un sous-champ voisin (slot_map @cle) pour un emplacement valeur
+
+## Modifications
+
 **Formulaires : valeur par defaut d'une liste**
 
 - Formulaires : valeur par defaut d'une liste (ecrite, reprise d'un autre champ, ou d'un emplacement valeur dans un controle), modifiable, suivie tant que la personne n'a pas choisi

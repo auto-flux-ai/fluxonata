@@ -485,6 +485,33 @@ def _check_plug(part: dict, slots: dict, at: str) -> dict[str, str]:
     return {}
 
 
+SIBLING = "@"  # in a `slot_map`, « @key » is the sub-field `key` next to the nested control: its value feeds the slot (never a slot name)
+
+
+def _link_problem(link: dict, part: dict, parts: list, slots: dict, inner: dict) -> str:
+    """Why the targets of a `slot_map` are wrong ("" when they are fine): a slot of this control of the same kind, or (for a slot that offers
+    a value) a sub-field next to the nested control, `@key`."""
+    siblings = {p.get("key"): p for p in parts if isinstance(p, dict) and p is not part}
+    for child, target in link.items():
+        if not isinstance(target, str):
+            return (
+                "Chaque emplacement du contrôle imbriqué se relie à un emplacement déclaré par ce contrôle (« slots »)."
+            )
+        if target.startswith(SIBLING):
+            sibling = siblings.get(target[1:])
+            if slot_kind(inner, child) != "value":
+                return "Seul un emplacement « valeur » peut reprendre un sous-champ voisin."
+            if sibling is None or sibling.get("type") not in BOUND_TYPES:
+                return f"« {target[1:]} » n'est pas un sous-champ voisin dont la valeur peut être reprise (texte, nombre, date, liste…)."
+        elif target not in slots:
+            return (
+                "Chaque emplacement du contrôle imbriqué se relie à un emplacement déclaré par ce contrôle (« slots »)."
+            )
+        elif slot_kind(inner, child) != slots[target].get("kind", "list"):
+            return "Un emplacement « liste » se relie à une liste, un emplacement « valeur » à une valeur."
+    return ""
+
+
 def _check_slot_maps(spec: dict, slots, path: str) -> dict[str, str]:
     """A nested control plugs each of its slots into a slot of this control, which the form then fills (one reading per slot)."""
     out: dict[str, str] = {}
@@ -512,12 +539,8 @@ def _check_slot_maps(spec: dict, slots, path: str) -> dict[str, str]:
                 out[at] = (
                     f"Reliez chacun des emplacements du contrôle imbriqué ({', '.join(sorted(wanted))}) à un emplacement de ce contrôle."
                 )
-            elif not all(isinstance(v, str) and v in slots for v in link.values()):
-                out[at] = (
-                    "Chaque emplacement du contrôle imbriqué se relie à un emplacement déclaré par ce contrôle (« slots »)."
-                )
-            elif any(slot_kind(inner, child) != slots[parent].get("kind", "list") for child, parent in link.items()):
-                out[at] = "Un emplacement « liste » se relie à une liste, un emplacement « valeur » à une valeur."
+            elif problem := _link_problem(link, part, parts, slots, inner if isinstance(inner, dict) else {}):
+                out[at] = problem
     return out
 
 

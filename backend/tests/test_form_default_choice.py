@@ -110,3 +110,78 @@ def test_the_slot_of_a_default_counts_as_used_and_a_value_checks_as_usual():
         },
     }
     assert formengine.check_definition(form_of(GLOBAL, field)) == {}
+
+
+# ------------------------------------------------- a nested control takes a value from the sub-field next to it (`@key`)
+DISKS = {
+    "version": 1,
+    "mode": "group",
+    "slots": {"policy": {"label": "Policy", "kind": "value"}},
+    "parts": [
+        {
+            "key": "disk_policy",
+            "label": "Policy du disque",
+            "type": "select",
+            "options": [{"value": "gold"}, {"value": "silver"}],
+            "default_from": "policy",
+        }
+    ],
+}
+
+
+def vm(slot_map, *, parts=None):
+    return {
+        "version": 1,
+        "mode": "group",
+        "parts": parts
+        or [
+            {
+                "key": "storage",
+                "label": "Policy",
+                "type": "select",
+                "options": [{"value": "gold"}, {"value": "silver"}],
+            },
+            {
+                "key": "disks",
+                "label": "Disques",
+                "type": "custom",
+                "control": {"ref": "disks", "version": "1.0.0", "name": "Disques", "spec": DISKS},
+                "slot_map": slot_map,
+            },
+        ],
+    }
+
+
+def test_a_nested_slot_that_offers_a_value_may_take_the_value_of_a_neighbour_sub_field():
+    assert formcontrols.check_spec(DISKS) == {}
+    assert formcontrols.check_spec(vm({"policy": "@storage"})) == {}
+
+
+@pytest.mark.parametrize(
+    "slot_map",
+    [
+        {"policy": "@inconnu"},  # no such sub-field
+        {"policy": "@disks"},  # a control is no value
+        {"policy": "@"},
+        {"policy": "storage"},  # a name without « @ » is a slot of the parent: it declares none
+    ],
+)
+def test_a_bad_link_to_a_neighbour_is_refused(slot_map):
+    assert formcontrols.check_spec(vm(slot_map)) != {}
+
+
+def test_only_a_slot_that_offers_a_value_can_take_a_neighbour():
+    listed = {
+        **DISKS,
+        "slots": {"policy": {"label": "Policy", "kind": "list"}},
+        "parts": [{"key": "p", "label": "P", "type": "select", "options_from": "policy"}],
+    }
+    nested = {
+        "key": "disks",
+        "label": "Disques",
+        "type": "custom",
+        "control": {"ref": "disks", "version": "1.0.0", "name": "Disques", "spec": listed},
+        "slot_map": {"policy": "@storage"},
+    }
+    storage = {"key": "storage", "label": "Policy", "type": "select", "options": [{"value": "gold"}]}
+    assert formcontrols.check_spec(vm({}, parts=[storage, nested])) != {}

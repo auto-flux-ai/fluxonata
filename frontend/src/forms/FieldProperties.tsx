@@ -415,7 +415,10 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
               const to = field.slot_map?.[name];
               return to ? (
                 <p key={name} className="fb-rsum">
-                  <strong>{sl.label || name}</strong> → emplacement « {slots?.[to]?.label || to} »
+                  <strong>{sl.label || name}</strong> →{" "}
+                  {to.startsWith("@")
+                    ? `valeur du sous-champ « ${earlier.find((f) => f.key === to.slice(1))?.label || to.slice(1)} »`
+                    : `emplacement « ${slots?.[to]?.label || to} »`}
                 </p>
               ) : (
                 <p key={name} className="field-error" role="alert">
@@ -426,7 +429,7 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
             <button type="button" onClick={() => setLinkOpen(true)} aria-haspopup="dialog">
               <IconLabel icon="link">Lier les emplacements</IconLabel>
             </button>
-            {linkOpen && <NestedLinkOverlay field={field} slots={slots ?? {}} onApply={onChange} onClose={() => setLinkOpen(false)} />}
+            {linkOpen && <NestedLinkOverlay field={field} slots={slots ?? {}} siblings={earlier} onApply={onChange} onClose={() => setLinkOpen(false)} />}
           </fieldset>
         )}
         {part && VALUE_TYPES.includes(field.type) && Object.keys(slots ?? {}).some((n) => slotKind(slots, n) === "value") && (

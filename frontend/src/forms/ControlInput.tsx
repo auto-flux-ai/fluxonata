@@ -95,6 +95,17 @@ const through = <T,>(link: Record<string, string>, from: Record<string, T>): Rec
       .filter(([, parent]) => from[parent] !== undefined)
       .map(([child, parent]) => [child, from[parent] as T]),
   );
+/** A slot of a nested control that takes the value of a sub-field next to it (`@key` in `slot_map`): that value, as any slot that offers one value. */
+const siblingSlots = (link: Record<string, string>, row: Row): Record<string, SlotState> =>
+  Object.fromEntries(
+    Object.entries(link)
+      .filter(([, target]) => target.startsWith("@"))
+      .map(([child, target]) => {
+        const raw = row[target.slice(1)];
+        const text = typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
+        return [child, { items: text ? [{ value: text }] : [], loading: false, error: "", waiting: [], value: text || undefined, locked: false }];
+      }),
+  );
 /** The options of every slot of a control: the form field plugs a reading of a service into each (its own connection), the server asks them
  * one by one for the worker. A slot waits for the fields its path reads; a failing slot is empty with a message and never blocks the others. */
 function useSlots(key: string, sources: Record<string, SlotSource> | undefined, values: Row, lookup: LookupFn | undefined, enabled: boolean) {
@@ -237,7 +248,7 @@ export function ControlInput({ field, id, value, values = {}, lookup, allow = { 
     () => Object.fromEntries((JSON.parse(searchKey) as [string, DataSource][]).map(([n, s]) => [n, { ...s, params: ["q"] }])),
     [searchKey],
   );
-  const slots = link && outer ? through(link, outer.slots) : ownSlots;
+  const slots = link && outer ? { ...through(link, outer.slots), ...siblingSlots(link, values) } : ownSlots;
   const searched = link && outer ? through(link, outer.searched) : ownSearched;
   /** one search of a slot of THIS control: asked of the form field's own reading, or handed up to the control it is nested in */
   const searchSlot = useCallback((slot: string, q: string): Promise<unknown> => {
