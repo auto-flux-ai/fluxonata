@@ -12,6 +12,16 @@ ne gêne jamais le démarrage ni le reste de l'application.
   d'identifiant est **refusé avec sa raison** (visible des administrateurs de l'espace) ; le démarrage continue.
 - Toute **autorisation reste côté serveur** : le menu n'affiche que ce que le rôle de la personne permet, et les routes de l'extension appliquent les mêmes droits que le reste.
 
+## Licence des extensions
+
+Fluxonata est publié sous **AGPL-3.0**. Une extension s'exécute **dans le processus de l'API**, avec les mêmes accès que lui : elle forme avec la plateforme un seul programme.
+Si vous distribuez une extension, ou si vous proposez à d'autres personnes (même comme service en ligne) une plateforme qui la charge, **l'extension doit elle aussi être publiée sous une licence compatible avec l'AGPL-3.0** et son code source mis à disposition.
+Une extension que vous gardez pour votre propre organisation, sans la distribuer ni l'ouvrir à des tiers, n'est soumise à aucune obligation de publication.
+
+Ne sont **pas** concernés : vos workflows, formulaires, actions, skills et paquets, qui sont des **données** de la plateforme et gardent la licence que vous leur donnez (champ `license` des paquets) ;
+les services que vos workflows appellent ; les actions qui s'exécutent dans leurs propres conteneurs.
+Le champ `license` du manifeste décrit la licence **de l'extension**, pas celle de la plateforme.
+
 ## Structure d'un paquet
 
 ```

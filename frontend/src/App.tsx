@@ -24,6 +24,7 @@ import { useExtensions } from "./extensions/useExtensions";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { LazyBoundary } from "./components/LazyBoundary";
+import { SourceLink } from "./components/SourceLink";
 import { lazyPage } from "./components/lazyPage";
 
 // Pages loaded on demand: the first screen after the login only carries what it shows.
@@ -232,6 +233,7 @@ export function App() {
             </li>))}</ul>
             </li>
           ))}</ul>
+          <SourceLink />
         </nav>
         <main id="main" tabIndex={-1}>
           <LazyBoundary>

@@ -1,11 +1,11 @@
 # Contribuer à Fluxonata
 
-Merci de votre intérêt ! Fluxonata est un projet open source (Apache-2.0). Les contributions — corrections, tests, documentation, fonctionnalités — sont bienvenues.
+Merci de votre intérêt ! Fluxonata est un projet open source (licence [AGPL-3.0](LICENSE)). Les contributions — corrections, tests, documentation, fonctionnalités — sont bienvenues.
 
 ## Avant de commencer
 - **Faille de sécurité** : ne l'ouvrez pas en ticket public, suivez [SECURITY.md](SECURITY.md).
 - **Bug ou idée** : ouvrez un ticket (*issue*) en décrivant le contexte, les étapes de reproduction et le résultat attendu. Pour une fonctionnalité importante, discutons-en avant de coder.
-- En contribuant, vous acceptez que votre contribution soit publiée sous licence [Apache-2.0](LICENSE).
+- **Licence et certificat d'origine (DCO)** : en contribuant, vous acceptez que votre contribution soit publiée sous licence [AGPL-3.0](LICENSE), et vous certifiez avoir le droit de la proposer ([Developer Certificate of Origin 1.1](https://developercertificate.org/)). Signez chaque commit avec `git commit -s` : cela ajoute la ligne `Signed-off-by: Votre Nom <adresse>`. Vous gardez vos droits d'auteur sur votre contribution ; aucun accord de cession n'est demandé.
 
 ## Mettre en place l'environnement
 Prérequis : Linux ou WSL2, Docker, Python 3.12+, Node 22+. Voir [docs/INSTALL.md](docs/INSTALL.md).

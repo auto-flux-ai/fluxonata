@@ -1,6 +1,6 @@
 # ADR 0002 — Licences et dépendances
 
-Code original : **Apache-2.0** (`LICENSE`, `NOTICE`). Aucune fonctionnalité réservée, aucun compteur, aucune clé d'activation.
+Code original : **AGPL-3.0-only** (`LICENSE`, `NOTICE`) ; les versions publiées avant ce changement restent disponibles sous Apache-2.0 pour qui les a obtenues. Motif : empêcher qu'un tiers reprenne l'application en la fermant, tout en gardant un projet ouvert aux contributions (DCO, sans cession de droits). Aucune fonctionnalité réservée, aucun compteur, aucune clé d'activation.
 Les licences ci-dessous ont été **lues dans les métadonnées des paquets installés le 2026-10-25** (pas seulement de mémoire). `pip-audit` et `npm audit` (vulnérabilités) tournent en CI ;
 un contrôle automatique des licences reste à ajouter (les SBOM CycloneDX générés par la CI listent toutes les dépendances transitives).
 
@@ -47,5 +47,5 @@ un contrôle automatique des licences reste à ajouter (les SBOM CycloneDX gén�
 `mcr.microsoft.com/powershell` (MIT pour PowerShell ; image Debian). Les images ne sont pas épinglées par digest par défaut ; `scripts/pin-images.sh` affiche les références immuables.
 
 ## Obligations
-Conserver `LICENSE`/`NOTICE` ; fournir le texte LGPL-3.0 de psycopg et la possibilité de le remplacer (liaison dynamique, non modifié) ; ne pas redistribuer les poids de modèles d'IA sous l'Apache-2.0 du code
+Conserver `LICENSE`/`NOTICE` ; fournir le texte LGPL-3.0 de psycopg et la possibilité de le remplacer (liaison dynamique, non modifié) ; ne pas redistribuer les poids de modèles d'IA sous l'AGPL-3.0 du code
 (leurs licences propres s'appliquent). Aucune bibliothèque payante n'est requise.

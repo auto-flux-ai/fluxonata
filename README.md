@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="Licence Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue"></a>
+  <a href="LICENSE"><img alt="Licence AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-blue"></a>
   <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white">
   <img alt="Django" src="https://img.shields.io/badge/Django-6-092E20?logo=django&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
@@ -20,7 +20,7 @@
   <img alt="Version 0.38" src="https://img.shields.io/badge/version-0.38%20(d%C3%A9veloppement)-orange">
 </p>
 
-> *Fluxonata is a self-hosted, Apache-2.0 workflow orchestration platform: a visual workflow editor, sandboxed action execution (containers), remote runners, approvals, RBAC across workspaces, an audit trail and optional, governed AI assistance. The interface is in French.*
+> *Fluxonata is a self-hosted, AGPL-3.0 workflow orchestration platform: a visual workflow editor, sandboxed action execution (containers), remote runners, approvals, RBAC across workspaces, an audit trail and optional, governed AI assistance. The interface is in French.*
 
 <p align="center">
   <img src="docs/img/25-vitrine-schema.png" alt="Éditeur de workflows de Fluxonata : un scénario d'incident avec branches parallèles et sous-workflows" width="900">
@@ -138,4 +138,4 @@ Les contributions sont les bienvenues : lisez [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Licence
 
-[Apache-2.0](LICENSE) — voir aussi [NOTICE](NOTICE). Aucune fonctionnalité « enterprise », aucun compteur, aucune clé d'activation.
+[AGPL-3.0](LICENSE) — voir aussi [NOTICE](NOTICE). Vous pouvez utiliser, étudier, modifier et redistribuer Fluxonata librement ; si vous le modifiez et le proposez à d'autres (y compris comme service en ligne), vous devez publier vos modifications sous la même licence. Aucune fonctionnalité « enterprise », aucun compteur, aucune clé d'activation.

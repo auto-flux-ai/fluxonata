@@ -3,7 +3,7 @@
     "info": {
         "title": "Fluxonata API",
         "version": "0.1.0",
-        "description": "Plateforme d'orchestration open source (Apache-2.0)."
+        "description": "Plateforme d'orchestration open source (AGPL-3.0)."
     },
     "paths": {
         "/api/v1/auth/csrf/": {

@@ -152,7 +152,7 @@ if _NUM_PROXIES is not None:
     REST_FRAMEWORK["NUM_PROXIES"] = _NUM_PROXIES
 SPECTACULAR_SETTINGS = {
     "TITLE": "Fluxonata API",
-    "DESCRIPTION": "Plateforme d'orchestration open source (Apache-2.0).",
+    "DESCRIPTION": "Plateforme d'orchestration open source (AGPL-3.0).",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }

@@ -1,6 +1,7 @@
 Fluxonata
 Copyright 2026 The Fluxonata contributors
-Licensed under the Apache License, Version 2.0.
+Licensed under the GNU Affero General Public License, version 3 (AGPL-3.0-only): see LICENSE.
+Versions published before this licence change remain available under the Apache License 2.0 to those who obtained them.
 
 Third-party components (details and versions: docs/DECISIONS/0002-licences.md):
 Django, Django REST framework, drf-spectacular (BSD-3-Clause); psycopg 3 (LGPL-3.0, unmodified, dynamically linked);

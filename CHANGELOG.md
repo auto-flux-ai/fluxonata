@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Licence : passage a l'AGPL-3.0 (DCO, lien Code source dans l'interface, note sur les extensions)**
+
+- Licence : passage a l'AGPL-3.0 (LICENSE, NOTICE, DCO, lien Code source dans l'interface, note sur les extensions)
+
+## Modifications
+
 **Documentation : page de presentation en mode sombre**
 
 - Documentation : page de presentation en mode sombre par defaut (lueur, bandeau, grille de capacites)
