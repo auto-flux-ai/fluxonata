@@ -1,3 +1,4 @@
+import { TokenOptions } from "./TokenOptions";
 import { FormIcon } from "../FormIcon";
 import { isGroup, operatorsFor, type Cond, type CondOp, type Group, type Node } from "../rules";
 import type { FormField } from "../types";
@@ -97,7 +98,7 @@ function CondRow({ cond, fields, label, onChange, onRemove }: { cond: Cond; fiel
           <input aria-label={`${label} : valeur composée`} className="rl-composed" value={cond.template} maxLength={500} placeholder="ex. {prenom} {nom}" onChange={(e) => onChange(shape({ ...cond, template: e.target.value }))} />
           <select aria-label={`${label} : insérer un champ`} value="" onChange={(e) => e.target.value && onChange(shape({ ...cond, template: `${cond.template}{${e.target.value}}` }))}>
             <option value="">Insérer {"{champ}"}…</option>
-            {fields.map((f) => <option key={f.key} value={f.key}>{f.label || f.key}</option>)}
+            <TokenOptions fields={fields} />
           </select>
         </>
       )}

@@ -151,3 +151,79 @@ def test_a_control_may_group_its_sub_fields_and_a_hidden_group_drops_their_value
     value, problem = formcontrols.process(field, {"gw": True, "ip": "10.0.0.1"})
     assert not problem and value["ip"] == "10.0.0.1"
     assert formcontrols.produces(spec) == "object"
+
+
+# ------------------------------------------------------------------------------------- {champ.label} : le libellé d'un choix
+def labelled(**over):
+    return {
+        "version": 1,
+        "sections": [
+            {
+                "id": "s",
+                "title": "S",
+                "fields": [
+                    {
+                        "key": "ds",
+                        "type": "select",
+                        "label": "Datastore",
+                        "options": [
+                            {"value": "ds-01", "label": "Stockage rapide"},
+                            {"value": "ds-02", "label": "Archives"},
+                        ],
+                        "layout": {"row": 1, "col": 1, "span": 12},
+                    },
+                    {
+                        "key": "note",
+                        "type": "text",
+                        "label": "Note",
+                        "layout": {"row": 2, "col": 1, "span": 12},
+                        "rules": [
+                            {
+                                "id": "r",
+                                "when": {"op": "not_empty", "field": "ds"},
+                                "then": [{"do": "fill", "value": over.get("fill", "{ds.label} ({ds})")}],
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+
+
+def test_a_rule_can_use_the_label_or_the_value_of_the_chosen_option():
+    d = labelled()
+    assert fe.check_definition(d) == {}
+    kept, errors = fe.validate_submission(d, {"ds": "ds-02"})
+    assert not errors and kept["note"] == "Archives (ds-02)"
+    assert fe.validate_submission(labelled(fill="{ds.value}"), {"ds": "ds-01"})[0]["note"] == "ds-01"
+
+
+def test_label_of_a_dynamic_list_comes_from_the_recorded_answers_of_the_service():
+    d = labelled()
+    d["sections"][0]["fields"][0] = {
+        "key": "ds",
+        "type": "select",
+        "label": "Datastore",
+        "source": {"connection": "c", "path": "/ds"},
+        "layout": {"row": 1, "col": 1, "span": 12},
+    }
+    labels = {"ds": {"ds-09": "Stockage froid"}}
+    kept, _ = fe.validate_submission(d, {"ds": "ds-09"}, labels=labels)
+    assert kept["note"] == "Stockage froid (ds-09)"
+    assert fe.validate_submission(d, {"ds": "ds-09"})[0]["note"] == "ds-09 (ds-09)"  # unknown label: the value shows
+
+
+def test_several_choices_give_their_labels_joined():
+    d = labelled()
+    d["sections"][0]["fields"][0] = {**d["sections"][0]["fields"][0], "type": "checkbox_list"}
+    kept, _ = fe.validate_submission(d, {"ds": ["ds-01", "ds-02"]})
+    assert kept["note"].startswith("Stockage rapide, Archives")
+
+
+def test_label_is_refused_on_a_field_that_is_not_a_list_and_on_an_unknown_field():
+    d = labelled(fill="{note.label}")
+    assert fe.check_definition(d)
+    assert fe.check_definition(labelled(fill="{inconnu.label}"))
+    assert fe.formrules.render("{ds.autre}", {"ds": "x"}) == "{ds.autre}"  # not a token: plain text, left as written
+    assert fe.dependencies(labelled()["sections"][0]["fields"][1]) == {"ds"}  # the suffix is no other field

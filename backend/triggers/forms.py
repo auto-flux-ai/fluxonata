@@ -366,7 +366,10 @@ class PublicFormView(APIView):
             raise AuthenticationFailed("Ce formulaire n'est plus disponible.")
         if form.published_definition is not None:
             values, problems = formengine.validate_submission(
-                form.published_definition, values, offered=lookups.offered_values(form)
+                form.published_definition,
+                values,
+                offered=lookups.offered_values(form),
+                labels=lookups.offered_labels(form),
             )
             if problems:
                 raise serializers.ValidationError(problems)

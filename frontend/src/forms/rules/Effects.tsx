@@ -1,3 +1,4 @@
+import { TokenOptions } from "./TokenOptions";
 import { FormIcon, type FormIconName } from "../FormIcon";
 import { isSubmit, type Effect, type LoadKind, type TextTarget } from "../rules";
 import { isBlock, type FormField } from "../types";
@@ -66,7 +67,7 @@ export function EffectList({ effects, field, earlier, onChange, label }: Props) 
                 {earlier.length > 0 && (
                   <select aria-label={`${n} : insérer un champ`} value="" onChange={(ev) => ev.target.value && set(i, { ...e, text: `${e.text}{${ev.target.value}}` })}>
                     <option value="">Insérer {"{champ}"}…</option>
-                    {earlier.map((f) => <option key={f.key} value={f.key}>{f.label || f.key}</option>)}
+                    <TokenOptions fields={earlier} />
                   </select>
                 )}
               </>
@@ -77,7 +78,7 @@ export function EffectList({ effects, field, earlier, onChange, label }: Props) 
                 {earlier.length > 0 && (
                   <select aria-label={`${n} : insérer un champ`} value="" onChange={(ev) => ev.target.value && set(i, { ...e, value: `${e.value}{${ev.target.value}}` })}>
                     <option value="">Insérer {"{champ}"}…</option>
-                    {earlier.map((f) => <option key={f.key} value={f.key}>{f.label || f.key}</option>)}
+                    <TokenOptions fields={earlier} />
                   </select>
                 )}
               </>

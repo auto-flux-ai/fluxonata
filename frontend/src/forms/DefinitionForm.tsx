@@ -1,4 +1,4 @@
-import { Children, cloneElement, createContext, type CSSProperties, isValidElement, useContext, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { Children, cloneElement, createContext, type CSSProperties, isValidElement, useCallback, useContext, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ControlInput } from "./ControlInput";
 import { DualList } from "./DualList";
 import { FormIcon, IconButton, IconLabel } from "./FormIcon";
@@ -20,6 +20,8 @@ type Values = Record<string, unknown>;
 /** Shows every field whatever its rules say (the CSS designer: a field a rule hides could not be picked and dressed). Read by the forms
  * nested in a group or a repeated list too, so they follow the outer form. */
 const ShowAll = createContext(false);
+/** A dynamic list tells the form which options it loaded: their labels serve `{champ.label}` in the rules (the form it sits in collects them). */
+const OptionLabels = createContext<((key: string, options: FieldOption[]) => void) | null>(null);
 
 interface Props {
   definition: FormDefinition;
@@ -51,10 +53,17 @@ export function DefinitionForm(props: Props) {
 }
 
 function FormBody({ definition, values, onChange, errors = {}, disabled, lookup, children, idPrefix = "", inline, showAll }: Props) {
-  const state = visibleState(definition, values);
+  const [dynamic, setDynamic] = useState<Record<string, Record<string, string>>>({});
+  const report = useCallback((key: string, options: FieldOption[]) => {
+    setDynamic((prev) => {
+      const next = { ...prev[key], ...Object.fromEntries(options.map((o) => [o.value, o.label || o.value])) }; // what was seen stays (a search narrows the list)
+      return JSON.stringify(next) === JSON.stringify(prev[key] ?? {}) ? prev : { ...prev, [key]: next };
+    });
+  }, []);
+  const state = visibleState(definition, values, dynamic);
   const { states, kept } = state;
   const shown = showAll ? new Set(orderedFields(definition).map((f) => f.key)) : state.shown;
-  const submit = submitView(definition, kept);
+  const submit = submitView(definition, kept, state.names);
   const auto = useRef(0); // corrections made by the rules since the last typing or since things settled
   const set = (key: string, v: unknown) => { auto.current = 0; onChange({ ...values, [key]: v }); };
   const look = styleProps(definition.style);
@@ -86,6 +95,7 @@ function FormBody({ definition, values, onChange, errors = {}, disabled, lookup,
   });
   const scope = `fb-x-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
+    <OptionLabels.Provider value={report}>
     <div className={`${look.className}${definition.css ? ` ${scope}` : ""}`} style={look.style}>
       {/* The author's CSS is nested under this form's own class: the server only ever stores a validated, canonical text, and
           the browser reads it as nested rules, so nothing can reach outside the form. */}
@@ -184,6 +194,7 @@ function FormBody({ definition, values, onChange, errors = {}, disabled, lookup,
         </>
       )}
     </div>
+    </OptionLabels.Provider>
   );
 }
 
@@ -274,6 +285,10 @@ function FieldInput({ field: base, state, value, values, error, disabled: locked
   const [search, setSearch] = useState("");
   const loaded = useOptions(base, values, search, lookup);
   const { loading, error: loadError, waiting } = loaded;
+  const report = useContext(OptionLabels);
+  useEffect(() => {
+    if (base.source && report && loaded.options.length > 0) report(base.key, loaded.options);
+  }, [base.source, base.key, report, loaded.options]);
   // A list that depends on another field: what was chosen under the previous value of that field is no longer offered, so it is dropped
   // (otherwise the old members of another group would stay ticked, invisible, and be sent).
   const dependent = Boolean(lookup) && (base.source?.params ?? []).some((p) => p !== "q");

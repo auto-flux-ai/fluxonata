@@ -277,11 +277,11 @@ def _check_submit(submit, every: dict[str, dict]) -> dict[str, str]:
     return formrules.check_rules(submit.get("rules"), "submit.rules", SUBMIT_FIELD, every)
 
 
-def submit_state(definition: dict, values: dict) -> dict:
+def submit_state(definition: dict, values: dict, names: dict[str, dict[str, str]] | None = None) -> dict:
     """État du bouton d'envoi (visible, bloqué = `readonly`, libellé `label`, message `help`) pour ces valeurs (celles que le formulaire garde)."""
     rules = (definition.get("submit") or {}).get("rules")
     field = {**SUBMIT_FIELD, "rules": rules}
-    return formrules.apply_rules(field, values, formrules.initial_state(field))
+    return formrules.apply_rules(field, {**values, formrules.LABELS: names or {}}, formrules.initial_state(field))
 
 
 def check_definition(definition) -> dict[str, str]:
@@ -909,7 +909,25 @@ def _keep_value(field: dict, state: dict, values: dict, kept: dict) -> None:
                 kept[field["key"]] = normal
 
 
-def _pass(ordered: list[dict], values: dict, known: list[str], kept: dict) -> list[tuple[dict, dict]]:
+def option_names(definition: dict, labels: dict[str, dict[str, str]] | None = None) -> dict[str, dict[str, str]]:
+    """{list key: {option value: label}} for `{champ.label}`: the options written in the form, and for a dynamic list the labels the service gave
+    (`labels`, read from its recorded answers: the server never calls a service while it checks an answer)."""
+    out: dict[str, dict[str, str]] = {}
+    for f in iter_fields(definition):
+        if f.get("type") in formrules.CHOICES and isinstance(f.get("options"), list):
+            out[f["key"]] = {
+                str(o["value"]): str(o.get("label", o["value"]))
+                for o in f["options"]
+                if isinstance(o, dict) and "value" in o
+            }
+    for key, names in (labels or {}).items():
+        out[key] = {**out.get(key, {}), **names}
+    return out
+
+
+def _pass(
+    ordered: list[dict], values: dict, known: list[str], kept: dict, names: dict[str, dict[str, str]] | None = None
+) -> list[tuple[dict, dict]]:
     """One evaluation of every field in order. `kept` holds what the previous pass kept: a field read before its own turn (a loop) is seen
     as that pass left it; every field is recomputed, so one that is now hidden drops its value. A group (a frame, no value) is evaluated
     like a field and a field in a group that is hidden is hidden with it."""
@@ -917,7 +935,7 @@ def _pass(ordered: list[dict], values: dict, known: list[str], kept: dict) -> li
     open_groups: set[str] = set()  # the groups shown in this pass
     for field in ordered:
         if field.get("type") == GROUP_TYPE:
-            state = formrules.apply_rules(field, kept, formrules.initial_state(field))
+            state = formrules.apply_rules(field, {**kept, formrules.LABELS: names}, formrules.initial_state(field))
             if state["visible"] and _is_visible(field, kept, known):
                 open_groups.add(field["key"])
             continue
@@ -926,7 +944,7 @@ def _pass(ordered: list[dict], values: dict, known: list[str], kept: dict) -> li
             continue
         own = {field["key"]: values[field["key"]]} if field["key"] in values else {}
         state = formrules.apply_rules(
-            field, {**kept, **own}, formrules.initial_state(field)
+            field, {**kept, **own, formrules.LABELS: names}, formrules.initial_state(field)
         )  # a rule may read the field's own typed value
         kept.pop(field["key"], None)
         if state["visible"] and _is_visible(field, kept, known):
@@ -935,7 +953,9 @@ def _pass(ordered: list[dict], values: dict, known: list[str], kept: dict) -> li
     return shown
 
 
-def field_states(definition: dict, values: dict) -> tuple[dict, list[tuple[dict, dict]]]:
+def field_states(
+    definition: dict, values: dict, labels: dict[str, dict[str, str]] | None = None
+) -> tuple[dict, list[tuple[dict, dict]]]:
     """Values of the visible fields only (a hidden field's value is dropped, never forwarded) and, for each visible field, its state
     once its rules have been applied: `required`, accepted `options`… Conditions read the values kept so far; fields that read each
     other (a loop) are evaluated again until the result no longer changes (at most MAX_PASSES times)."""
@@ -945,10 +965,11 @@ def field_states(definition: dict, values: dict) -> tuple[dict, list[tuple[dict,
     rank = {f["key"]: i for i, f in enumerate(fields)}
     groups = [f for f in iter_fields(definition) if f.get("type") == GROUP_TYPE]
     ordered = evaluation_order([*groups, *fields]) if groups else evaluation_order(fields)
+    names = option_names(definition, labels)
     shown: list[tuple[dict, dict]] = []
     for _ in range(MAX_PASSES):
         before = (dict(kept), [f["key"] for f, _ in shown])
-        shown = _pass(ordered, values, known, kept)
+        shown = _pass(ordered, values, known, kept, names)
         if (kept, [f["key"] for f, _ in shown]) == before:
             break
     shown.sort(key=lambda fs: rank[fs[0]["key"]])
@@ -1085,11 +1106,15 @@ def _value_problem(field: dict, state: dict, value, kept: dict, offered: dict[st
 
 
 def validate_submission(
-    definition: dict, values: dict, offered: dict[str, set[str]] | None = None
+    definition: dict,
+    values: dict,
+    offered: dict[str, set[str]] | None = None,
+    labels: dict[str, dict[str, str]] | None = None,
 ) -> tuple[dict, dict[str, str]]:
     """Returns (the values to hand to the workflow, {key: message}). Unknown and hidden keys never get through.
-    `offered` (formulaire public) : les valeurs réellement proposées par le service de chaque liste dynamique ; une autre valeur est refusée."""
-    kept, shown = field_states(definition, values)
+    `offered` (formulaire public) : les valeurs réellement proposées par le service de chaque liste dynamique ; une autre valeur est refusée.
+    `labels` : {liste: {valeur: libellé}} des listes dynamiques, d'après les réponses enregistrées du service (pour `{champ.label}`)."""
+    kept, shown = field_states(definition, values, labels)
     errors: dict[str, str] = {}
     for field, state in shown:
         key = field["key"]
@@ -1105,7 +1130,7 @@ def validate_submission(
     if definition.get(
         "submit"
     ):  # un bouton masqué ou bloqué par ses conditions : un envoi forgé hors de l'interface est refusé aussi
-        state = submit_state(definition, kept)
+        state = submit_state(definition, kept, option_names(definition, labels))
         if not state["visible"] or state["readonly"]:
             errors["_"] = state["help"] or "L'envoi n'est pas possible : une condition du formulaire n'est pas remplie."
     return kept, errors

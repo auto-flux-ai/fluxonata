@@ -1,8 +1,8 @@
 import { dataFields, orderedFields } from "./layout";
 import { evaluate, valueFor } from "./calc";
 import { processControl } from "./controls";
-import { applyRules, evaluationOrder, fillValue, initialState, textOf, type State } from "./rules";
-import { isBlock, type FormDefinition, type FormField } from "./types";
+import { applyRules, evaluationOrder, fillValue, initialState, LABELS, textOf, type State } from "./rules";
+import { CHOICE_TYPES, isBlock, type FormDefinition, type FormField } from "./types";
 
 /** Visibility rules use the workflow expression language over `values.<key>`. The browser understands the subset the
  * builder writes (comparisons, and / or / not, parentheses, lists); the server is the judge and drops hidden values. */
@@ -109,8 +109,18 @@ export function ruleHolds(expr: string, values: Record<string, unknown>, known: 
 /** Same number as the server (`MAX_PASSES` in triggers/formengine.py): fields that read each other settle in a few passes, or stop here. */
 export const MAX_PASSES = 8;
 
+/** {list key: {option value: label}} for `{champ.label}`: the options written in the form, and for a dynamic list the labels the service gave
+ * (`dynamic`: what the page has loaded so far). */
+export function optionNames(def: FormDefinition, dynamic: Record<string, Record<string, string>> = {}): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const f of orderedFields(def)) if (CHOICE_TYPES.includes(f.type) && f.options) out[f.key] = Object.fromEntries(f.options.map((o) => [o.value, o.label || o.value]));
+  for (const [key, names] of Object.entries(dynamic)) out[key] = { ...out[key], ...names };
+  return out;
+}
+
 /** Fields shown for these values, and the values the server would keep (a hidden field's value is dropped). */
-export function visibleState(def: FormDefinition, values: Record<string, unknown>): { shown: Set<string>; kept: Record<string, unknown>; states: Map<string, State> } {
+export function visibleState(def: FormDefinition, values: Record<string, unknown>, dynamic?: Record<string, Record<string, string>>): { shown: Set<string>; kept: Record<string, unknown>; states: Map<string, State>; names: Record<string, Record<string, string>> } {
+  const names = optionNames(def, dynamic);
   let shown = new Set<string>();
   const kept: Record<string, unknown> = {};
   let states = new Map<string, State>();
@@ -124,7 +134,7 @@ export function visibleState(def: FormDefinition, values: Record<string, unknown
     shown = new Set<string>();
     states = new Map<string, State>();
     for (const f of order) {
-      const state = applyRules(f, f.key in values ? { ...kept, [f.key]: values[f.key] } : kept, initialState(f));  // a rule may read the field's own typed value
+      const state = applyRules(f, { ...kept, ...(f.key in values ? { [f.key]: values[f.key] } : {}), [LABELS]: names }, initialState(f));  // a rule may read the field's own typed value
       states.set(f.key, state);
       delete kept[f.key];
       if (f.group && !shown.has(f.group)) continue;  // in a group that is hidden: hidden with it, its value dropped (the group came first)
@@ -142,16 +152,16 @@ export function visibleState(def: FormDefinition, values: Record<string, unknown
     }
     if (JSON.stringify([kept, [...shown]]) === before) break;
   }
-  return { shown, kept, states };
+  return { shown, kept, states, names };
 }
 
 /** What the submit button's conditions make of it, for the values the form keeps: shown or not, blocked or not, its label and the message beside it. */
 export interface SubmitView { visible: boolean; blocked: boolean; label: string | null; message: string | null }
 export const SUBMIT_KEY = "_submit";
-export function submitView(def: FormDefinition, kept: Record<string, unknown>): SubmitView {
+export function submitView(def: FormDefinition, kept: Record<string, unknown>, names: Record<string, Record<string, string>> = {}): SubmitView {
   const rules = def.submit?.rules;
   if (!rules?.length) return { visible: true, blocked: false, label: null, message: null };
-  const state = applyRules({ rules }, kept, initialState({ required: false }));
+  const state = applyRules({ rules }, { ...kept, [LABELS]: names }, initialState({ required: false }));
   return { visible: state.visible, blocked: state.readonly, label: state.label, message: state.help };
 }
 

@@ -33,7 +33,11 @@ EFFECTS = {"show", "hide", "require", "optional", "readonly", "editable", "text"
 LOADS = ("options", "prefill")  # what a « load » effect lets a custom control read from its service
 FILLABLE = {"text", "textarea", "email", "date", "number", "select", "radio", "combobox", "checkbox"}
 TEXT_TARGETS = {"label", "help", "placeholder"}
-TOKEN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,63})\}")
+# `{champ}` and `{champ.value}`: what the field holds; `{champ.label}`: the label of the option(s) chosen in a list (the value when the list
+# does not tell it)
+TOKEN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,63})(?:\.(label|value))?\}")
+LABELS = ".labels"  # a key no field can have (a field key has no dot): {key: {value: label}} of the lists, carried in the values the rules read
+CHOICES = {"select", "radio", "combobox", "checkbox_list"}
 _DECIMAL = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CHOICE = {"select", "radio", "combobox", "checkbox_list"}
@@ -137,8 +141,21 @@ def eval_node(node: dict, values: dict) -> bool:
     return not holds if node.get("not") is True else holds
 
 
+def label_text(values: dict, key: str) -> str:
+    """The label of the option(s) chosen in a list: several are joined by « , »; an option the list does not name shows its value."""
+    names = (values.get(LABELS) or {}).get(key) or {}
+    chosen = values.get(key)
+    return ", ".join(
+        names.get(text_of(i), text_of(i))
+        for i in (chosen if isinstance(chosen, list) else [chosen])
+        if i not in (None, "")
+    )
+
+
 def render(template: str, values: dict) -> str:
-    return TOKEN.sub(lambda m: text_of(values.get(m.group(1))), template)
+    return TOKEN.sub(
+        lambda m: label_text(values, m.group(1)) if m.group(2) == "label" else text_of(values.get(m.group(1))), template
+    )
 
 
 def initial_state(field: dict) -> dict:
@@ -237,7 +254,7 @@ def _cond_source(cond: dict, path: str, earlier: dict[str, dict]) -> tuple[dict 
             }
         if not _tokens_ok(text, earlier):
             return None, {
-                f"{path}.template": "Un {champ} de la valeur composée doit être un autre champ du formulaire."
+                f"{path}.template": "Un {champ} de la valeur composée doit être un autre champ du formulaire (« .label » : une liste seulement)."
             }
         return {"type": "text"}, {}
     ref = cond.get("field")
@@ -330,7 +347,11 @@ def _check_node(node, path: str, earlier: dict[str, dict], depth: int, count: li
 
 
 def _tokens_ok(text: str, earlier: dict[str, dict]) -> bool:
-    return all(t in earlier for t in TOKEN.findall(text))
+    """Every {champ} is a field of the form; « .label » is for a list only (a field with options)."""
+    return all(
+        (f := earlier.get(m.group(1))) is not None and (m.group(2) != "label" or f.get("type") in CHOICES)
+        for m in TOKEN.finditer(text)
+    )
 
 
 def _no_parameter(effect: dict, path: str) -> dict[str, str]:
@@ -366,7 +387,9 @@ def _fx_text(effect, path, field, earlier):
     if not isinstance(text, str) or len(text) > MAX_TEXT:
         return {f"{path}.text": f"Texte de {MAX_TEXT} caractères au plus."}
     if not _tokens_ok(text, earlier):
-        return {f"{path}.text": "Un {champ} du texte doit être un autre champ du formulaire."}
+        return {
+            f"{path}.text": "Un {champ} du texte doit être un autre champ du formulaire (« .label » : une liste seulement)."
+        }
     return {}
 
 
@@ -438,13 +461,13 @@ def reads(field: dict) -> set[str]:
         for cond in _nodes(rule.get("when")):
             out.update(k for k in (cond.get("field"), cond.get("ref")) if isinstance(k, str))
             if isinstance(cond.get("template"), str):
-                out.update(TOKEN.findall(cond["template"]))
+                out.update(m.group(1) for m in TOKEN.finditer(cond["template"]))
         for b in ("then", "else"):
             for e in rule.get(b) or []:
                 if isinstance(e, dict):
                     for k in ("text", "value"):
                         if isinstance(e.get(k), str):
-                            out.update(TOKEN.findall(e[k]))
+                            out.update(m.group(1) for m in TOKEN.finditer(e[k]))
     return out
 
 

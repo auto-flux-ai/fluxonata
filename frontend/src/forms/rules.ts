@@ -75,9 +75,18 @@ export function evalNode(n: Node, values: Values): boolean {
   return n.not === true ? !holds : holds;
 }
 
-export const TOKEN_RE = /\{([A-Za-z_][A-Za-z0-9_]{0,63})\}/g;
+/** `{champ}` and `{champ.value}`: what the field holds; `{champ.label}`: the label of the option(s) chosen in a list. Group 1 is the field's key. */
+export const TOKEN_RE = /\{([A-Za-z_][A-Za-z0-9_]{0,63})(?:\.(label|value))?\}/g;
 const TOKEN = TOKEN_RE;
-export const render = (template: string, values: Values): string => template.replace(TOKEN, (_, k: string) => textOf(values[k]));
+/** A key no field can have (a field key has no dot): {key: {value: label}} of the lists, carried in the values the rules read. */
+export const LABELS = ".labels";
+/** The label of the option(s) chosen in a list: several are joined by « , »; an option the list does not name shows its value. */
+export function labelText(values: Values, key: string): string {
+  const names = (values[LABELS] as Record<string, Record<string, string>> | undefined)?.[key] ?? {};
+  const chosen = values[key];
+  return (Array.isArray(chosen) ? chosen : [chosen]).filter((i) => i !== undefined && i !== null && i !== "").map((i) => names[textOf(i)] ?? textOf(i)).join(", ");
+}
+export const render = (template: string, values: Values): string => template.replace(TOKEN, (_, k: string, mode?: string) => (mode === "label" ? labelText(values, k) : textOf(values[k])));
 
 export const initialState = (f: Pick<FormField, "required">): State => ({ visible: true, required: Boolean(f.required), readonly: false, label: null, help: null, placeholder: null, options: null, fill: null, load: [] });
 
@@ -139,7 +148,7 @@ function plainSentence(n: Node, label: (key: string) => string, depth: number): 
     return depth > 0 && parts.length > 1 && n.not !== true ? `(${text})` : text;
   }
   const info = operatorsFor("text").concat(ORDER, operatorsFor("checkbox"), operatorsFor("checkbox_list")).find((o) => o.id === n.op);
-  const left = n.template !== undefined ? `la valeur composée « ${n.template.replace(TOKEN_RE, (_, k: string) => `{${label(k)}}`)} »` : label(n.field as string);
+  const left = n.template !== undefined ? `la valeur composée « ${n.template.replace(TOKEN_RE, (_, k: string, mode?: string) => `{${label(k)}${mode ? `.${mode}` : ""}}`)} »` : label(n.field as string);
   const ci = n.ci ? " (sans tenir compte de la casse)" : "";
   if (info?.unary) return `${left} ${info.label}`;
   if (info?.list) return `${left} ${info.label} ${(n.values ?? []).map(q).join(", ")}${ci}`;

@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Formulaires : libelle ou valeur d'un element de liste dans les regles**
+
+- Formulaires : {liste.label} et {liste.value} dans les regles (remplissage, textes, valeur composee) ; libelle des listes dynamiques tire des reponses enregistrees du service
+
+## Modifications
+
 **Formulaires et controles : groupes de champs (cadre, titre, repli, condition d'affichage), deplacement entre grilles, cibles CSS**
 
 - Formulaires et controles : groupes de champs (cadre avec titre, repli, condition d'affichage, grille propre), deplacement entre grilles, cibles CSS du groupe

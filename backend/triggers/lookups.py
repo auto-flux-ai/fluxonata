@@ -358,6 +358,20 @@ def sweep() -> None:
     FormLookup.objects.filter(created_at__lt=now - OFFER_FOR).delete()
 
 
+def offered_labels(form) -> dict[str, dict[str, str]]:
+    """Pour chaque liste dynamique, {valeur: libellé} d'après les mêmes réponses enregistrées du service : le libellé d'un choix vient du
+    service, jamais du navigateur (`{champ.label}` dans les règles)."""
+    out: dict[str, dict[str, str]] = {}
+    rows = form.lookups.filter(
+        status=FormLookup.Status.DONE, kind="options", slot="", created_at__gte=timezone.now() - OFFER_FOR
+    ).only("field_key", "options")
+    for row in rows:
+        for opt in row.options or []:
+            if isinstance(opt, dict) and "value" in opt:
+                out.setdefault(row.field_key, {})[str(opt["value"])] = str(opt.get("label", opt["value"]))[:200]
+    return out
+
+
 def offered_values(form) -> dict[str, set[str]]:
     """Pour chaque liste dynamique du formulaire, les valeurs que le service a réellement proposées (recherches réussies récentes) :
     le serveur n'accepte d'un visiteur que l'une d'elles (audit Z3-04)."""
