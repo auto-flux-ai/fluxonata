@@ -4,6 +4,12 @@ Changements notables de Fluxonata, du plus récent au plus ancien.
 
 ## Modifications
 
+**Formulaires et controles : groupes de champs (cadre, titre, repli, condition d'affichage), deplacement entre grilles, cibles CSS**
+
+- Formulaires et controles : groupes de champs (cadre avec titre, repli, condition d'affichage, grille propre), deplacement entre grilles, cibles CSS du groupe
+
+## Modifications
+
 **Formulaires : apercu CSS avance avec tous les champs, deplacement d'un champ ou controle entre sections**
 
 - Apparence avance (CSS) : l'apercu affiche tous les champs et controles, meme ceux masques par une regle ou une condition

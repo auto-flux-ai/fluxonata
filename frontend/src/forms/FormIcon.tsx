@@ -124,6 +124,7 @@ const PATHS = {
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
   layers: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />,
+  group: <><rect x="3" y="4" width="18" height="16" rx="2" strokeDasharray="3 2" /><path d="M7 9.5h10M7 14h6" /></>,
 } satisfies Record<string, ReactElement>;
 
 export type FormIconName = keyof typeof PATHS;

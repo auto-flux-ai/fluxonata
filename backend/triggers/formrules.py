@@ -37,7 +37,7 @@ TOKEN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,63})\}")
 _DECIMAL = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CHOICE = {"select", "radio", "combobox", "checkbox_list"}
-_BLOCKS = {"heading", "paragraph", "divider", "chart"}
+_BLOCKS = {"heading", "paragraph", "divider", "chart", "group"}
 
 
 # ---- evaluation ------------------------------------------------------------------------------------------------------

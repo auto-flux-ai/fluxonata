@@ -718,3 +718,17 @@ button.cs-x:hover { background: var(--err-soft); color: var(--err); }
 
 /* une carte glissée au-dessus d'une autre section : cette section est cernée */
 .fb-lgrid.fb-drop { outline: 2px dashed var(--accent, #2563eb); outline-offset: 2px; }
+
+/* un groupe : un cadre autour de champs, avec un titre et, si on l'a voulu, un bouton qui le replie */
+.fb-group { margin: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--card); min-width: 0; height: 100%; }
+.fb-group-head { display: flex; align-items: center; margin-bottom: 8px; }
+.fb-group-title { font-weight: 600; }
+.fb-group-toggle { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.fb-group.fb-folded .fb-group-head { margin-bottom: 0; }
+.fb-group-body[hidden] { display: none; }
+
+/* éditeur : la carte d'un groupe contient la grille de ses champs */
+.fb-lcard.fb-lgroup { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; overflow: auto; cursor: default; border-style: dashed; background: color-mix(in srgb, var(--surface) 70%, transparent); touch-action: auto; }
+.fb-lgroup-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: grab; touch-action: none; user-select: none; flex: 0 0 auto; }
+.fb-lcard.fb-lgroup.sel > .fb-lgroup-head { background: var(--accent-soft); }
+.fb-lgrid.fb-lgrid-in { flex: 1 1 auto; border-style: dotted; }

@@ -66,7 +66,7 @@ def detail_keys(field: dict | None) -> list[str]:
     return [
         p["key"]
         for p in spec.get("parts", [])
-        if p.get("type") not in ("heading", "paragraph", "divider") and not p.get("compute")
+        if p.get("type") not in ("heading", "paragraph", "divider", "group") and not p.get("compute")
     ][:50]
 
 

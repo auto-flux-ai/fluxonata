@@ -8,7 +8,22 @@ import { FieldProperties, type InputInfo } from "./FieldProperties";
 import { FormIcon, IconButton, IconLabel, fieldIcon } from "./FormIcon";
 import { LayoutCanvas } from "./LayoutCanvas";
 import { computeLoops, readers, SUBMIT_FIELD, type Rule } from "./rules";
-import { append, COLS, MAX_HEIGHT, normalize, orderedFields, place, readingOrder } from "./layout";
+import {
+  append,
+  COLS,
+  fitGroups,
+  groupKeys,
+  groupOf,
+  MAX_HEIGHT,
+  membersOf,
+  normalize,
+  orderedFields,
+  place,
+  readingOrder,
+  sectionOrder,
+  topFields,
+  withGrid,
+} from "./layout";
 import { CssTab } from "./CssTab";
 import { ModeTabs } from "./ModeTabs";
 import { SegmentedControl } from "../components/SegmentedControl";
@@ -81,6 +96,7 @@ const BLOCK_DEFAULTS: Record<string, Partial<FormField>> = {
   heading: { label: "Titre de la partie", level: 3 },
   paragraph: { label: "Texte d'explication à compléter." },
   divider: { label: "" },
+  group: { label: "Groupe" },
   chart: {
     label: "Graphique",
     chart: {
@@ -174,10 +190,15 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
   const si = Math.min(sel.s, def.sections.length - 1);
   const section = def.sections[si] as FormSection;
   const used = new Set(orderedFields(def).map((f) => f.key));
-  const fields = readingOrder(section.fields);
+  const fields = sectionOrder(section.fields); // each group followed by its own fields
 
   const patchSection = (i: number, patch: Partial<FormSection>) => commit({ ...def, sections: def.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
-  const setFields = (i: number, next: FormField[]) => patchSection(i, { fields: next });
+  const setFields = (i: number, next: FormField[]) => patchSection(i, { fields: fitGroups(next) }); // a group is always as tall as what it holds
+  /** the grid a field sits in: the one of its group, or null for the grid of the section */
+  const gridOf = (list: FormField[], f: FormField): string | null => groupOf(f, groupKeys(list)) ?? null;
+  const gridList = (list: FormField[], group: string | null) => (group ? membersOf(list, group) : topFields(list));
+  /** the group a new field goes into: the one that is selected (its own fields are chosen to be changed, not a target) */
+  const targetGroup = (type?: FieldType): string | null => (current?.type === "group" && type !== "group" ? current.key : null);
   const current = sel.key ? fields.find((f) => f.key === sel.key) : undefined;
   // every other data field of the form, wherever it is laid out. Conditions may read any of them, even one that already reads this field
   // (the evaluation is repeated until stable); only a loop through a calculated value is refused.
@@ -197,9 +218,15 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
     while (used.has(`${prefix}${n}`)) n++;
     return `${prefix}${n}`;
   };
+  /** a new field or block goes to the end of the selected group, else to the end of the section */
+  const addInto = (f: FormField) => {
+    const g = targetGroup(f.type);
+    setFields(si, withGrid(section.fields, g, append(gridList(section.fields, g), g ? { ...f, group: g } : f)));
+    setSel({ s: si, key: f.key });
+  };
   const addField = (type: FieldType) => {
     let f: FormField;
-    if (isBlock(type)) f = { key: freeKey("bloc_", used.size + 1), type, ...BLOCK_DEFAULTS[type] } as FormField;
+    if (isBlock(type)) f = { key: freeKey(type === "group" ? "groupe_" : "bloc_", used.size + 1), type, ...BLOCK_DEFAULTS[type] } as FormField;
     else {
       const free = inputs.find((i) => !used.has(i.name));
       const key = free?.name ?? freeKey("champ_", used.size + 1);
@@ -217,8 +244,7 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
         ...(type === "datagrid" ? { columns: [{ key: "colonne1", label: "Colonne 1", type: "text" as const }] } : {}),
       };
     }
-    setFields(si, append(section.fields, f));
-    setSel({ s: si, key: f.key });
+    addInto(f);
   };
   const addControl = (c: ControlCard) => {
     if (!c.published) return;
@@ -236,8 +262,7 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
       f = { ...f, slot_map: map };
       onSlots?.(own);
     }
-    setFields(si, append(section.fields, f));
-    setSel({ s: si, key: f.key });
+    addInto(f);
   };
   const addSection = () => {
     commit({ ...def, sections: [...def.sections, { id: `s${Date.now().toString(36)}`, title: `Section ${def.sections.length + 1}`, fields: [] }] });
@@ -248,34 +273,53 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
     setSel({ s: 0, key: null });
   };
   const removeField = (key: string) => {
+    // a group goes with its fields (the confirmation says so); the others leave their own grid
     setFields(
       si,
-      readingOrder(section.fields).filter((f) => f.key !== key),
+      section.fields.filter((f) => f.key !== key && f.group !== key),
     );
     setSel({ s: si, key: null });
   };
-  /** A field or a control goes to another section (dropped on its grid, or chosen in the toolbar): it keeps all its settings, and its rules
-   * and conditions keep reading it, since they find a field wherever it is laid out. */
-  const transfer = (from: number, key: string, to: number, at?: { row: number; col: number }) => {
+  /** The fields of a group come out into the grid of the section, below what is there, and the empty frame goes away. */
+  const ungroup = (key: string) => {
+    let top = topFields(section.fields).filter((f) => f.key !== key);
+    for (const m of readingOrder(membersOf(section.fields, key))) {
+      const { group: _g, ...free } = m;
+      top = append(top, free);
+    }
+    setFields(si, top);
+    setSel({ s: si, key: null });
+  };
+  /** A field, a control or a group goes to another grid (dropped on it, or chosen in the toolbar): the grid of another section, or the inside of
+   * a group (named « 2 » or « 2/g1 »). It keeps all its settings, and the rules and conditions that read it keep reading it, since they find a
+   * field wherever it is laid out. A group takes its fields along and never goes into another group. */
+  const transfer = (from: number, key: string, toGrid: string, at?: { row: number; col: number }) => {
+    const [toText, toGroup = null] = toGrid.split("/");
+    const to = Number(toText);
     const src = def.sections[from];
     const dst = def.sections[to];
-    const f = src && readingOrder(src.fields).find((x) => x.key === key);
-    if (!src || !dst || !f || from === to) return;
-    let target = append(dst.fields, f);
-    if (at) target = place(target, key, { row: at.row, col: at.col, span: f.layout?.span ?? COLS, height: f.layout?.height });
-    commit({
-      ...def,
-      sections: def.sections.map((s, j) =>
-        j === from ? { ...s, fields: readingOrder(s.fields).filter((x) => x.key !== key) } : j === to ? { ...s, fields: target } : s,
-      ),
-    });
+    const f = src?.fields.find((x) => x.key === key);
+    if (!src || !dst || !f || (f.type === "group" && toGroup)) return;
+    const inside = f.type === "group" ? membersOf(src.fields, key) : [];
+    const left = src.fields.filter((x) => x.key !== key && !inside.includes(x));
+    const base = from === to ? left : dst.fields;
+    if (toGroup && !base.some((x) => x.key === toGroup && x.type === "group")) return;
+    const moved: FormField = toGroup ? { ...f, group: toGroup } : (({ group: _g, ...free }) => free)(f);
+    let next = append(gridList(base, toGroup), moved);
+    if (at) next = place(next, key, { row: at.row, col: at.col, span: f.layout?.span ?? COLS, height: f.layout?.height });
+    const landed = fitGroups([...withGrid(base, toGroup, next), ...inside]);
+    commit({ ...def, sections: def.sections.map((s, j) => (j === to ? { ...s, fields: landed } : j === from ? { ...s, fields: fitGroups(left) } : s)) });
     setSel({ s: to, key });
   };
-  const placeField = (key: string, l: Layout) => setFields(si, place(section.fields, key, l));
+  const placeField = (key: string, l: Layout) => {
+    const f = section.fields.find((x) => x.key === key);
+    const g = f ? gridOf(section.fields, f) : null;
+    setFields(si, withGrid(section.fields, g, place(gridList(section.fields, g), key, l)));
+  };
   const fillFromInputs = () => {
-    let next = section.fields;
+    let next = topFields(section.fields);
     for (const f of fieldsFromInputs(schema).filter((x) => !used.has(x.key))) next = append(next, f);
-    setFields(si, next);
+    setFields(si, withGrid(section.fields, null, next));
   };
   const setStyle = (style: FormStyle | undefined) => {
     const { style: _old, ...rest } = def;
@@ -291,6 +335,19 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
     commit(css ? { ...rest, css } : rest);
   };
 
+  /** where the selected item may be sent: the other sections, and the inside of the groups (not its own grid; a group never goes into a group) */
+  const targets = (() => {
+    if (!current) return [] as { id: string; label: string }[];
+    const here = gridOf(section.fields, current) === null ? String(si) : `${si}/${current.group}`;
+    const out: { id: string; label: string }[] = [];
+    def.sections.forEach((s, j) => {
+      if (String(j) !== here) out.push({ id: String(j), label: s.title || `Section ${j + 1}` });
+      if (current.type === "group") return;
+      for (const g of s.fields.filter((f) => f.type === "group" && `${j}/${f.key}` !== here))
+        out.push({ id: `${j}/${g.key}`, label: `↳ ${g.label || g.key} (${s.title || `section ${j + 1}`})` });
+    });
+    return out;
+  })();
   const toolbar = current && edit && (
     <div className="fb-toolbar" role="toolbar" aria-label={`Placer « ${current.label || current.key} »`}>
       {/* biome-ignore lint/a11y/useSemanticElements: rôle explicite conservé ; l'élément natif changerait la mise en forme */}
@@ -329,13 +386,13 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
           icon="taller"
           label="Plus haut d'une ligne"
           onClick={() => placeField(current.key, { ...(current.layout as Layout), height: ((current.layout as Layout).height ?? 1) + 1 })}
-          disabled={((current.layout as Layout).height ?? 1) >= MAX_HEIGHT}
+          disabled={current.type === "group" || ((current.layout as Layout).height ?? 1) >= MAX_HEIGHT}
         />
         <IconButton
           icon="shorter"
           label="Moins haut d'une ligne"
           onClick={() => placeField(current.key, { ...(current.layout as Layout), height: ((current.layout as Layout).height ?? 1) - 1 })}
-          disabled={((current.layout as Layout).height ?? 1) <= 1}
+          disabled={current.type === "group" || ((current.layout as Layout).height ?? 1) <= 1}
         />
         <IconButton
           icon="wider"
@@ -344,26 +401,43 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
           disabled={(current.layout as Layout).span >= COLS}
         />
       </span>
-      {!control && def.sections.length > 1 && (
+      {targets.length > 0 && (
         <span className="fb-tgroup">
           <label className="sr-only" htmlFor="fb-move-section">
             Déplacer vers une autre section
           </label>
-          <select id="fb-move-section" value="" onChange={(e) => e.target.value !== "" && transfer(si, current.key, Number(e.target.value))}>
+          <select id="fb-move-section" value="" onChange={(e) => e.target.value !== "" && transfer(si, current.key, e.target.value)}>
             <option value="">Déplacer vers…</option>
-            {def.sections.map((s, j) =>
-              j === si ? null : (
-                <option key={s.id ?? j} value={j}>
-                  {s.title || `Section ${j + 1}`}
-                </option>
-              ),
-            )}
+            {targets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
           </select>
         </span>
       )}
+      {current.type === "group" && (
+        <IconButton
+          icon="back"
+          label={`Dégrouper « ${current.label || current.key} » : ses champs retournent dans la section`}
+          onClick={() => ungroup(current.key)}
+        />
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: rôle explicite conservé ; l'élément natif changerait la mise en forme */}
       <span className="fb-tgroup fb-tdel" role="group" aria-label="Supprimer">
-        <IconButton icon="trash" danger label={`Supprimer le champ ${current.label || current.key}`} onClick={() => removeField(current.key)} />
+        <IconButton
+          icon="trash"
+          danger
+          label={`Supprimer ${current.type === "group" ? "le groupe" : "le champ"} ${current.label || current.key}`}
+          onClick={() =>
+            current.type === "group"
+              ? setConfirm({
+                  title: `Supprimer le groupe « ${current.label || current.key} » et ses ${membersOf(section.fields, current.key).length} champ(s) ?`,
+                  run: () => removeField(current.key),
+                })
+              : removeField(current.key)
+          }
+        />
       </span>
     </div>
   );
@@ -427,17 +501,33 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
             <div className="fb-tslot">{toolbar || <p className="hint">Sélectionnez un champ pour le déplacer ou le redimensionner.</p>}</div>
           )}
           <LayoutCanvas
-            fields={readingOrder(s.fields)}
+            fields={readingOrder(topFields(s.fields))}
             selectedKey={i === si ? sel.key : null}
             edit={edit}
             label={`Grille de la section ${s.title}`}
-            index={i}
-            onTransfer={control ? undefined : (key, to, at) => transfer(i, key, to, at)}
+            gridId={String(i)}
+            onTransfer={(key, to, at) => transfer(i, key, to, at)}
             onSelect={(key) => setSel({ s: i, key })}
             onPlace={(key, l) => {
               setSel({ s: i, key });
-              setFields(i, place(s.fields, key, l));
+              setFields(i, withGrid(s.fields, null, place(topFields(s.fields), key, l)));
             }}
+            renderGroup={(g) => (
+              <LayoutCanvas
+                fields={readingOrder(membersOf(s.fields, g.key))}
+                selectedKey={i === si ? sel.key : null}
+                edit={edit}
+                label={`Champs du groupe ${g.label || g.key}`}
+                gridId={`${i}/${g.key}`}
+                innerGrid
+                onTransfer={(key, to, at) => transfer(i, key, to, at)}
+                onSelect={(key) => setSel({ s: i, key })}
+                onPlace={(key, l) => {
+                  setSel({ s: i, key });
+                  setFields(i, withGrid(s.fields, g.key, place(membersOf(s.fields, g.key), key, l)));
+                }}
+              />
+            )}
           />
         </section>
       ))}
@@ -619,9 +709,14 @@ export function DefinitionEditor({ def, onChange, edit, schema, connections, loo
                     part={control}
                     slots={control ? slots : undefined}
                     onChange={(f) => {
+                      const g = gridOf(section.fields, current);
                       setFields(
                         si,
-                        normalize(section.fields).map((x) => (x.key === current.key ? f : x)),
+                        withGrid(
+                          section.fields,
+                          g,
+                          normalize(gridList(section.fields, g)).map((x) => (x.key === current.key ? f : x)),
+                        ),
                       );
                       if (f.key !== current.key) setSel({ s: si, key: f.key });
                     }}

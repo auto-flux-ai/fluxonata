@@ -127,6 +127,7 @@ export function visibleState(def: FormDefinition, values: Record<string, unknown
       const state = applyRules(f, f.key in values ? { ...kept, [f.key]: values[f.key] } : kept, initialState(f));  // a rule may read the field's own typed value
       states.set(f.key, state);
       delete kept[f.key];
+      if (f.group && !shown.has(f.group)) continue;  // in a group that is hidden: hidden with it, its value dropped (the group came first)
       if (state.visible && (!f.visible_if || ruleHolds(f.visible_if, kept, known))) {
         shown.add(f.key);
         if (!isBlock(f.type) && state.fill !== null) kept[f.key] = fillValue(f.type, state.fill);

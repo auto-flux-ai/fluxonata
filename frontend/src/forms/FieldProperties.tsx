@@ -195,6 +195,36 @@ export function FieldProperties({ field, earlier, calcFields, inputs, connection
           </div>
         )}
         {field.type === "divider" && <p className="hint">Un trait horizontal pour séparer deux parties.</p>}
+        {field.type === "group" && (
+          <>
+            <div className="field">
+              <label htmlFor="fp-label">Titre du groupe</label>
+              <input id="fp-label" value={field.label} onChange={(e) => set({ label: e.target.value })} maxLength={160} />
+              <p className="hint">Facultatif. Le cadre se met en forme dans Apparence → Avancé (CSS) : « Groupes (le cadre) ».</p>
+            </div>
+            <div className="adm-rule">
+              <input
+                id="fp-collapsible"
+                type="checkbox"
+                checked={field.collapsible === true}
+                onChange={(e) => set(e.target.checked ? { collapsible: true } : { collapsible: undefined, collapsed: undefined })}
+              />
+              <label htmlFor="fp-collapsible">Repliable (un bouton le replie et le déplie)</label>
+            </div>
+            {field.collapsible === true && (
+              <div className="adm-rule">
+                <input
+                  id="fp-collapsed"
+                  type="checkbox"
+                  checked={field.collapsed === true}
+                  onChange={(e) => set({ collapsed: e.target.checked || undefined })}
+                />
+                <label htmlFor="fp-collapsed">Replié au départ</label>
+              </div>
+            )}
+            <p className="hint">Masquer le groupe (règle ci-dessous) masque tous ses champs : leurs valeurs ne sont pas envoyées.</p>
+          </>
+        )}
         {rule}
       </div>
     );

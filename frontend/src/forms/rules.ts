@@ -181,9 +181,9 @@ export function reads(f: Pick<FormField, "rules" | "visible_if" | "compute">): S
 }
 
 /** Fields so that each comes after the ones it reads (ties: reading order), like the server. */
-export function evaluationOrder<T extends Pick<FormField, "key" | "rules" | "visible_if" | "compute">>(fields: T[]): T[] {
+export function evaluationOrder<T extends Pick<FormField, "key" | "rules" | "visible_if" | "compute"> & { group?: string }>(fields: T[]): T[] {
   const keys = new Set(fields.map((f) => f.key));
-  const deps = new Map(fields.map((f) => [f.key, [...reads(f)].filter((k) => k !== f.key && keys.has(k))])); // reading itself is no dependency
+  const deps = new Map(fields.map((f) => [f.key, [...reads(f), ...(f.group ? [f.group] : [])].filter((k) => k !== f.key && keys.has(k))])); // reading itself is no dependency ; a field of a group comes after its group
   const done = new Set<string>();
   const left = [...fields];
   const out: T[] = [];

@@ -39,8 +39,24 @@ export function readingOrder(fields: FormField[]): FormField[] {
   return normalize(fields).map((f, i) => ({ f, i })).sort(compare).map((t) => t.f);
 }
 
-/** All the fields of a form in reading order: sections as listed, each one row by row. */
-export const orderedFields = (d: FormDefinition): FormField[] => d.sections.flatMap((s) => readingOrder(s.fields));
+/** The group (a « group » block of the same list) a field sits in, if any: a group is never inside another one. */
+export const groupKeys = (fields: FormField[]): Set<string> => new Set(fields.filter((f) => f.type === "group").map((f) => f.key));
+export const groupOf = (f: FormField, keys: Set<string>): string | undefined => (f.type !== "group" && f.group !== undefined && keys.has(f.group) ? f.group : undefined);
+/** What sits directly in the grid of the section (the groups, not their fields), and the fields of one group (the grid of its frame). */
+export const topFields = (fields: FormField[]): FormField[] => { const k = groupKeys(fields); return fields.filter((f) => groupOf(f, k) === undefined); };
+export const membersOf = (fields: FormField[], group: string): FormField[] => fields.filter((f) => f.type !== "group" && f.group === group);
+/** Replaces one grid of a section, the section's own (`group` null) or the one of a group, and keeps the others as they are. */
+export function withGrid(fields: FormField[], group: string | null, next: FormField[]): FormField[] {
+  const k = groupKeys(fields);
+  return [...fields.filter((f) => (groupOf(f, k) ?? null) !== group), ...next];
+}
+/** The fields of a section in reading order: each group is followed by its own fields (laid out in its frame the same way). */
+export function sectionOrder(fields: FormField[]): FormField[] {
+  return readingOrder(topFields(fields)).flatMap((f) => (f.type === "group" ? [f, ...readingOrder(membersOf(fields, f.key))] : [f]));
+}
+
+/** All the fields of a form in reading order: sections as listed, each one row by row, each group followed by its fields. */
+export const orderedFields = (d: FormDefinition): FormField[] => d.sections.flatMap((s) => sectionOrder(s.fields));
 export const dataFields = (d: FormDefinition): FormField[] => orderedFields(d).filter((f) => !isBlock(f.type));
 
 /** Rows renumbered 1…n without holes: only the rows no field covers disappear, so a tall field keeps its rows together. */
@@ -173,4 +189,18 @@ function columnStacks(fields: FormField[]): FormField[][] | null {
   const first = (groups[0] as (typeof groups)[number]).fields;
   if (groups.every((g) => sameShape(g.fields, first))) return null;
   return groups.sort((a, b) => a.lo - b.lo).map((g) => readingOrder(g.fields));
+}
+
+/** The editor draws a group as a card with its own grid inside: a row of that grid and the card's header take this much room, in grid rows. */
+const GROUP_ROW_PX = 80, GROUP_CHROME_PX = 56;
+/** Every group is as tall as its fields need (and one spare row to drop into), so that what it holds is never cut: the cards below it are
+ * pushed down when it grows, like for any field that becomes taller. */
+export function fitGroups(fields: FormField[]): FormField[] {
+  let top = topFields(fields);
+  for (const g of top.filter((f) => f.type === "group")) {
+    const need = clamp(Math.ceil(((rowCount(membersOf(fields, g.key)) + 1) * GROUP_ROW_PX + GROUP_CHROME_PX) / GROUP_ROW_PX), 1, MAX_HEIGHT);
+    const at = normalize(top).find((f) => f.key === g.key);
+    if (at && heightOf(at) !== need) top = place(top, g.key, { ...(at.layout as Layout), height: need });
+  }
+  return withGrid(fields, null, top);
 }

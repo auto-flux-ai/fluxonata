@@ -20,6 +20,10 @@ export const PARTS: Part[] = [
   { id: "heading", label: "Blocs titre", icon: "heading", rel: [".fb-heading"], scoped: false, group: "content" },
   { id: "paragraph", label: "Blocs texte", icon: "paragraph", rel: [".fb-paragraph"], scoped: false, group: "content" },
   { id: "divider", label: "Séparateurs", icon: "divider", rel: [".fb-divider"], scoped: false, group: "content" },
+  { id: "group", label: "Groupes (le cadre)", icon: "group", rel: [".fb-group"], scoped: true, group: "content" },
+  { id: "groupTitle", label: "Titres de groupe", icon: "heading", rel: [".fb-group-title"], scoped: true, group: "content" },
+  { id: "groupToggle", label: "Bouton replier d'un groupe", icon: "down", rel: [".fb-group-toggle"], scoped: true, group: "content" },
+  { id: "groupBody", label: "Contenu d'un groupe", icon: "width3", rel: [".fb-group-body"], scoped: true, group: "content" },
   { id: "table", label: "Tableaux", icon: "datagrid", rel: ["table", "th", "td"], scoped: false, group: "content" },
   { id: "ctl", label: "Contrôle (conteneur)", icon: "custom", rel: [".ctl"], scoped: true, group: "control" },
   { id: "ctlRow", label: "Lignes répétées", icon: "repeat", rel: [".ctl-row", ".ctl-trow"], scoped: true, group: "control" },
@@ -118,6 +122,7 @@ export function targetFromElement(el: Element, root: Element): { part: string; k
     [".ctl-fold", "fold"], [".ctl > button", "ctlAdd"], [".ctl-rowhead", "ctlRowHead"], [".ctl-details", "ctlDetails"], [".ctl-row, .ctl-trow", "ctlRow"], [".ctl-item", "ctlItem"],
     [".fb-choice", "choice"], ["input, select, textarea", "input"], [".fb-field > label, .fb-field > .fb-label", "label"],
     [".fb-heading", "heading"], [".fb-paragraph", "paragraph"], [".fb-divider", "divider"], ["table, th, td", "table"],
+    [".fb-group-title", "groupTitle"], [".fb-group-toggle", "groupToggle"], [".fb-group-body", "groupBody"], [".fb-group", "group"],
     [".fb-section > legend", "sectionTitle"], [".fb-field", "field"], [".fb-cell", "cell"], [".ctl", "ctl"], [".fb-section", "section"],
   ];
   // nearest wins: the match deepest in the tree (an earlier entry wins a tie)

@@ -1,8 +1,8 @@
 import { Children, cloneElement, createContext, type CSSProperties, isValidElement, useContext, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ControlInput } from "./ControlInput";
 import { DualList } from "./DualList";
-import { IconButton, IconLabel } from "./FormIcon";
-import { bands, orderedFields, readingOrder, visibleRows } from "./layout";
+import { FormIcon, IconButton, IconLabel } from "./FormIcon";
+import { bands, membersOf, orderedFields, readingOrder, sectionOrder, topFields, visibleRows } from "./layout";
 import { submitView, visibleState, type SubmitView } from "./logic";
 import { waitingFor } from "./serviceParams";
 import { useChartRows } from "./charts/useChartRows";
@@ -91,10 +91,10 @@ function FormBody({ definition, values, onChange, errors = {}, disabled, lookup,
           the browser reads it as nested rules, so nothing can reach outside the form. */}
       {definition.css && <style>{`.${scope} {\n${definition.css}\n}`}</style>}
       {definition.sections.map((s, i) => {
-        const everyField = readingOrder(s.fields);
+        const everyField = readingOrder(topFields(s.fields)); // what sits in the grid of the section: the groups hold their fields themselves
         const fields = everyField.filter((f) => shown.has(f.key));
         if (inline) {
-          const cols = readingOrder(s.fields).filter((f) => !isBlock(f.type));
+          const cols = sectionOrder(s.fields).filter((f) => !isBlock(f.type));
           return (
             <div key={s.id ?? i} className="fb-grid fb-inline" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(9rem, 1fr))` }}>
               {cols.map((f) => (
@@ -109,6 +109,19 @@ function FormBody({ definition, values, onChange, errors = {}, disabled, lookup,
         const cell = (f: FormField, l: Layout | undefined, col0 = 0) => {
           const h = l?.height ?? 1;
           const at = { "--c": (l?.col ?? 1) - col0, "--s": l?.span ?? 12, "--r": l?.row ?? 1, "--h": h } as CSSProperties;
+          if (f.type === "group") {
+            const mine = readingOrder(membersOf(s.fields, f.key));
+            const open = mine.filter((m) => shown.has(m.key));
+            if (open.length === 0) return null; // a frame with nothing inside is not drawn
+            const inner = visibleRows(open, mine);
+            return (
+              <div key={f.key} className="fb-cell" style={at} data-key={f.key} data-type="group">
+                <Group field={{ ...f, label: states.get(f.key)?.label ?? f.label }}>
+                  <div className="fb-grid">{open.map((m) => cell(m, inner.get(m.key)))}</div>
+                </Group>
+              </div>
+            );
+          }
           return (
             <div key={f.key} className={`fb-cell${h > 1 ? " fb-tall" : ""}`} style={at} data-key={f.key} data-type={f.type}>
               {isBlock(f.type) ? <Block field={{ ...f, label: states.get(f.key)?.label ?? f.label }} values={values} lookup={lookup} /> : <FieldInput field={f} state={states.get(f.key)} value={values[f.key]} values={values} error={errors[f.key]} disabled={disabled} lookup={lookup} idPrefix={idPrefix} onChange={(v) => set(f.key, v)} />}
@@ -171,6 +184,31 @@ function FormBody({ definition, values, onChange, errors = {}, disabled, lookup,
         </>
       )}
     </div>
+  );
+}
+
+/** A frame around some fields: a title, and a button that folds it when the designer asked for one (the fields stay mounted, so what was
+ * typed in a folded group is kept). */
+function Group({ field, children }: { field: FormField; children: ReactNode }) {
+  const [folded, setFolded] = useState(field.collapsible === true && field.collapsed === true);
+  const id = useId();
+  const title = field.label;
+  return (
+    <fieldset className={`fb-group${folded ? " fb-folded" : ""}`} aria-label={title || undefined}>
+      {(title || field.collapsible) && (
+        <div className="fb-group-head">
+          {field.collapsible ? (
+            <button type="button" className="fb-group-toggle" aria-expanded={!folded} aria-controls={`${id}-body`} onClick={() => setFolded(!folded)}>
+              <FormIcon name={folded ? "right" : "down"} size={14} />
+              <span className="fb-group-title">{title}</span>
+            </button>
+          ) : (
+            <span className="fb-group-title">{title}</span>
+          )}
+        </div>
+      )}
+      <div className="fb-group-body" id={`${id}-body`} hidden={folded}>{children}</div>
+    </fieldset>
   );
 }
 

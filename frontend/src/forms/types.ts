@@ -1,8 +1,8 @@
 export type DataFieldType = "text" | "textarea" | "number" | "email" | "date" | "select" | "radio" | "combobox" | "checkbox" | "checkbox_list" | "datagrid" | "custom";
 /** Content blocks: text and separators of the page. No value, not bound to a workflow input. */
-export type BlockType = "heading" | "paragraph" | "divider" | "chart";
+export type BlockType = "heading" | "paragraph" | "divider" | "chart" | "group";
 export type FieldType = DataFieldType | BlockType;
-export const BLOCK_TYPES: BlockType[] = ["heading", "paragraph", "divider", "chart"];
+export const BLOCK_TYPES: BlockType[] = ["heading", "paragraph", "divider", "chart", "group"];
 export const isBlock = (t: FieldType): t is BlockType => (BLOCK_TYPES as string[]).includes(t);
 
 /** Placement on the 12-column grid of a section: a row, a first column and a width in columns. */
@@ -70,6 +70,11 @@ export interface FormField {
   prefill?: import("./controls").ControlPrefill;
   /** custom controls only: one reading of a service per slot of the control (each its own connection); the control carries none */
   sources?: Record<string, SlotSource>;
+  /** the key of the group (a « group » block of the same section) this field sits in: its layout is then relative to the frame of the group */
+  group?: string;
+  /** a group only: a button folds and unfolds it, and whether it starts folded */
+  collapsible?: boolean;
+  collapsed?: boolean;
   /** a control nested in another: plugs each of its own slots into a slot of the parent control (the form reads the parent's slots only) */
   slot_map?: Record<string, string>;
 }
@@ -102,10 +107,11 @@ export const FIELD_TYPES: { type: FieldType; label: string; hint: string; group?
   { type: "paragraph", label: "Texte", hint: "Explication ou consigne", group: "content" },
   { type: "divider", label: "Séparateur", hint: "Trait horizontal", group: "content" },
   { type: "chart", label: "Graphique", hint: "Histogramme, courbe, camembert…", group: "content" },
+  { type: "group", label: "Groupe", hint: "Un cadre qui réunit des champs", group: "content" },
 ];
 export const CHOICE_TYPES: FieldType[] = ["select", "radio", "combobox", "checkbox_list"];
 /** Types a control's sub-field may have (no dynamic list or table; a published control may be nested, from the palette). */
-export const PART_TYPES: FieldType[] = ["text", "textarea", "number", "email", "date", "select", "radio", "checkbox", "checkbox_list", "heading", "paragraph", "divider"];
+export const PART_TYPES: FieldType[] = ["text", "textarea", "number", "email", "date", "select", "radio", "checkbox", "checkbox_list", "heading", "paragraph", "divider", "group"];
 /** JSON type each field produces: it must match the workflow input it is bound to. */
 export const PRODUCES: Record<DataFieldType, string> = { text: "string", textarea: "string", email: "string", date: "string", select: "string", radio: "string", combobox: "string", number: "number", checkbox: "boolean", checkbox_list: "array", datagrid: "array", custom: "object" };
 

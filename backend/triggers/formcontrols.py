@@ -29,7 +29,7 @@ from . import shaping
 
 MODES = ("group", "repeat", "items", "choice")
 PART_TYPES = {"text", "textarea", "number", "email", "date", "select", "radio", "checkbox", "checkbox_list", "custom"}
-BLOCK_PARTS = {"heading", "paragraph", "divider"}
+BLOCK_PARTS = {"heading", "paragraph", "divider", "group"}
 MAX_PARTS, MAX_ROWS, MAX_ITEMS, MAX_DEPTH = 30, 50, 100, 3
 MAX_SLOTS = 10  # named places where the FORM plugs a reading of a service (one connection each) into the sub-fields of a control
 SLOT_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")

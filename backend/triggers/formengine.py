@@ -32,7 +32,10 @@ FIELD_TYPES = {
 }
 CHOICE_TYPES = {"select", "radio", "combobox", "checkbox_list"}
 # content blocks: text, separators and charts of the page. They carry no value, are not bound to an input and cannot be required.
-BLOCK_TYPES = {"heading", "paragraph", "divider", "chart"}
+BLOCK_TYPES = {"heading", "paragraph", "divider", "chart", "group"}
+# a « group » is a frame in the section's grid; the fields of the group are listed in the same `fields` list with `group: <its key>` and
+# a layout of their own, relative to the frame (12 columns again). One level only: a group is never inside another group.
+GROUP_TYPE = "group"
 CHART_KINDS = ("bar", "line", "scatter", "pie", "radar")
 CHART_KEYS = {"kind", "x", "y", "rows", "donut", "stacked", "unit"}
 MAX_CHART_ROWS, MAX_CHART_SERIES, MAX_CHART_COLUMNS, MAX_CHART_TEXT = 200, 8, 20, 200
@@ -71,8 +74,24 @@ FIELD_KEYS = {
     "available_label",
     "chosen_label",
     "chart",
+    "group",
+    "collapsible",
+    "collapsed",
 }
-BLOCK_KEYS = {"key", "label", "type", "visible_if", "layout", "level", "rules", "chart", "prefill"}
+BLOCK_KEYS = {
+    "key",
+    "label",
+    "type",
+    "visible_if",
+    "layout",
+    "level",
+    "rules",
+    "chart",
+    "prefill",
+    "group",
+    "collapsible",
+    "collapsed",
+}
 SECTION_KEYS = {"id", "title", "description", "fields"}
 CHECKBOX_DISPLAYS = (
     "list",
@@ -84,10 +103,9 @@ def _text(value, limit) -> bool:
     return isinstance(value, str) and len(value) <= limit
 
 
-def placed(section: dict) -> list[dict]:
-    """The fields of a section in reading order: by row, then column, as laid out. A field without a `layout` takes a row
-    of its own after the laid-out ones, in the order it is listed (the browser applies the very same rule)."""
-    fields = [f for f in section.get("fields", []) if isinstance(f, dict)]
+def _in_reading_order(fields: list[dict]) -> list[dict]:
+    """These fields by row, then column, as laid out; one without a `layout` takes a row of its own after the laid-out ones, in the order
+    it is listed (the browser applies the very same rule)."""
     # a field without a layout starts below the bottom of the laid-out ones (a tall field counts for its whole height)
     last = max((_lay(f)[0] + _height(f) - 1 for f in fields if isinstance(f.get("layout"), dict)), default=0)
     keyed = []
@@ -99,6 +117,30 @@ def placed(section: dict) -> list[dict]:
             row, col = last, 1
         keyed.append((row, col, i, f))
     return [t[3] for t in sorted(keyed, key=lambda t: t[:3])]
+
+
+def group_of(field: dict, group_keys: set[str]) -> str | None:
+    """The key of the group this field sits in, when it names a group of its section (a group is never inside another one)."""
+    g = field.get("group")
+    return g if isinstance(g, str) and g in group_keys and field.get("type") != GROUP_TYPE else None
+
+
+def placed(section: dict) -> list[dict]:
+    """The fields of a section in reading order: by row, then column, as laid out, each group followed by its own fields (laid out in
+    the frame the same way)."""
+    fields = [f for f in section.get("fields", []) if isinstance(f, dict)]
+    group_keys = {f["key"] for f in fields if f.get("type") == GROUP_TYPE and isinstance(f.get("key"), str)}
+    inner: dict[str, list[dict]] = {}
+    top: list[dict] = []
+    for f in fields:
+        g = group_of(f, group_keys)
+        (inner.setdefault(g, []) if g else top).append(f)
+    out: list[dict] = []
+    for f in _in_reading_order(top):
+        out.append(f)
+        if f.get("type") == GROUP_TYPE:
+            out.extend(_in_reading_order(inner.get(f.get("key") or "", [])))
+    return out
 
 
 def _height(field: dict) -> int:
@@ -190,6 +232,7 @@ def _check_section(section, where, seen, problems) -> bool:
         problems.update(_check_field(field, path, seen))
         if isinstance(field, dict) and isinstance(field.get("key"), str):
             seen.append(field["key"])
+    problems.update(_check_groups(fields, where))
     problems.update(_check_layout(fields, where))
     return True
 
@@ -284,6 +327,10 @@ def dependencies(field: dict) -> set[str]:
             out.update(p[1] for p in paths_in(parse(rule)) if len(p) > 1)
         except ExpressionError:
             pass
+    if isinstance(
+        field.get("group"), str
+    ):  # a field in a group is shown only when its group is: the group is evaluated first
+        out.add(field["group"])
     return out
 
 
@@ -339,6 +386,17 @@ def _check_key(field: dict, path: str, earlier: list[str]) -> dict[str, str]:
     return out
 
 
+def _check_group_flags(field: dict, path: str, kind: str) -> dict[str, str]:
+    """`collapsible` and `collapsed` belong to a group, are true or false, and a group starts folded only if it can be folded."""
+    out: dict[str, str] = {}
+    for flag in ("collapsible", "collapsed"):
+        if flag in field and (kind != GROUP_TYPE or not isinstance(field[flag], bool)):
+            out[f"{path}.{flag}"] = "Vrai ou faux, et seulement pour un groupe."
+    if field.get("collapsed") is True and field.get("collapsible") is not True:
+        out[f"{path}.collapsed"] = "Un groupe n'est replié au départ que s'il est repliable."
+    return out
+
+
 def _check_block(field: dict, path: str, kind: str) -> dict[str, str]:
     """A content block (title, paragraph, divider, chart): its text, level, visibility and, for a chart, what it draws."""
     out: dict[str, str] = {}
@@ -353,8 +411,11 @@ def _check_block(field: dict, path: str, kind: str) -> dict[str, str]:
             "prefill" in field
         ):  # the rows come from a web service, through a connection of the workspace (never the browser)
             out.update(formcontrols._check_service(field["prefill"], formcontrols.PREFILL_KEYS, f"{path}.prefill"))
-    if not _text(field.get("label", ""), limit) or (kind not in ("divider", "chart") and not field.get("label")):
+    if not _text(field.get("label", ""), limit) or (
+        kind not in ("divider", "chart", GROUP_TYPE) and not field.get("label")
+    ):
         out[f"{path}.label"] = f"Un texte de {limit} caractères au plus est obligatoire."
+    out.update(_check_group_flags(field, path, kind))
     if "level" in field and field["level"] not in (2, 3, 4):
         out[f"{path}.level"] = "Niveau de titre : 2, 3 ou 4."
     rule = field.get("visible_if")
@@ -518,6 +579,9 @@ def _check_field(field, path: str, earlier: list[str]) -> dict[str, str]:
         out.update(_check_one_layout(field["layout"], f"{path}.layout"))
     if kind in BLOCK_TYPES:
         return {**out, **_check_block(field, path, kind)}
+    for flag in ("collapsible", "collapsed"):
+        if flag in field:
+            out[f"{path}.{flag}"] = "Seul un groupe est repliable."
     out.update(_check_common(field, path))
     out.update(_check_kind_features(field, path, kind, out))
     return out
@@ -538,11 +602,39 @@ def _check_one_layout(lay, path: str) -> dict[str, str]:
     return {}
 
 
-def _check_layout(fields: list, where: str) -> dict[str, str]:
-    """Two fields never share a cell of the grid: rectangles of columns × rows (a field covers `height` rows)."""
-    placed_rects: list[tuple[int, int, int, int]] = []
+def _check_groups(fields: list, where: str) -> dict[str, str]:
+    """A field's `group` names a group of the same section; a group is not in another group."""
+    keys = {
+        f["key"]
+        for f in fields
+        if isinstance(f, dict) and f.get("type") == GROUP_TYPE and isinstance(f.get("key"), str)
+    }
+    out: dict[str, str] = {}
     for i, f in enumerate(fields):
-        if not isinstance(f, dict) or not isinstance(f.get("layout"), dict) or _check_one_layout(f["layout"], ""):
+        if isinstance(f, dict) and "group" in f:
+            if f.get("type") == GROUP_TYPE:
+                out[f"{where}.fields.{i}.group"] = "Un groupe ne se place pas dans un autre groupe."
+            elif f["group"] not in keys:
+                out[f"{where}.fields.{i}.group"] = "Ce groupe n'existe pas dans cette section."
+    return out
+
+
+def _check_layout(fields: list, where: str) -> dict[str, str]:
+    """Two fields never share a cell of the grid: rectangles of columns × rows (a field covers `height` rows). The fields of a group have
+    the grid of their frame, apart from the section's."""
+    for name in {f.get("group") for f in fields if isinstance(f, dict) and isinstance(f.get("group"), str)} | {None}:
+        found = _check_grid(
+            [(i, f) for i, f in enumerate(fields) if isinstance(f, dict) and f.get("group") == name], where
+        )
+        if found:
+            return found
+    return {}
+
+
+def _check_grid(members: list[tuple[int, dict]], where: str) -> dict[str, str]:
+    placed_rects: list[tuple[int, int, int, int]] = []
+    for i, f in members:
+        if not isinstance(f.get("layout"), dict) or _check_one_layout(f["layout"], ""):
             continue
         row, col, span = _lay(f)
         r1, c1 = row + _height(f) - 1, col + span - 1
@@ -711,6 +803,17 @@ def _type_fits(want, have: str) -> bool:
     return have in accepted or ("integer" in accepted and have == "number")
 
 
+def _group_may_hide(definition: dict, field: dict) -> bool:
+    """Is this field in a group that a condition or a rule may hide (the field then goes with it)?"""
+    g = field.get("group")
+    frame = (
+        next((f for f in iter_fields(definition) if f.get("type") == GROUP_TYPE and f.get("key") == g), None)
+        if g
+        else None
+    )
+    return bool(frame and (frame.get("visible_if") or formrules.can_hide(frame)))
+
+
 def check_against_inputs(definition: dict, input_schema: dict, mapping: dict | None = None) -> dict[str, str]:
     """The link with the workflow: every input is fed by a field of compatible type (the field of the same name, or the one chosen
     in the correspondence `mapping`); every required input is asked for, and never behind a visibility rule (a hidden required
@@ -746,7 +849,9 @@ def check_against_inputs(definition: dict, input_schema: dict, mapping: dict | N
         want = _wanted_type(prop.get("type"))
         if not _type_fits(want, have):
             problems[name] = f"Le workflow attend « {want} » ; le champ « {key} » produit « {have} »."
-        if name in required and (field.get("visible_if") or formrules.can_hide(field)):
+        if name in required and (
+            field.get("visible_if") or formrules.can_hide(field) or _group_may_hide(definition, field)
+        ):
             problems[name] = "Une entrée obligatoire du workflow ne peut pas être masquée par une règle."
     return problems
 
@@ -788,11 +893,37 @@ MAX_PASSES = (
 )
 
 
+def _keep_value(field: dict, state: dict, values: dict, kept: dict) -> None:
+    """What a visible field keeps: the value a rule filled in, the result of its formula, or what was sent (a control's value processed)."""
+    if state["fill"] is not None:  # a rule fills the field: its value is the rule's, whatever was sent
+        kept[field["key"]] = formrules.fill_value(field, state["fill"])
+    elif "compute" in field:  # a calculated field: the server's result, never what was sent
+        value = formcalc.value_for(field["type"], formcalc.evaluate(field["compute"], kept))
+        if value is not None:
+            kept[field["key"]] = value
+    elif field["key"] in values:
+        kept[field["key"]] = values[field["key"]]
+        if field["type"] == "custom":  # the control's own rules: hidden and calculated sub-values, blank lines
+            normal, problem = formcontrols.process(field, values[field["key"]])
+            if not problem:  # otherwise keep what was sent: the validation below reports the problem
+                kept[field["key"]] = normal
+
+
 def _pass(ordered: list[dict], values: dict, known: list[str], kept: dict) -> list[tuple[dict, dict]]:
     """One evaluation of every field in order. `kept` holds what the previous pass kept: a field read before its own turn (a loop) is seen
-    as that pass left it; every field is recomputed, so one that is now hidden drops its value."""
+    as that pass left it; every field is recomputed, so one that is now hidden drops its value. A group (a frame, no value) is evaluated
+    like a field and a field in a group that is hidden is hidden with it."""
     shown: list[tuple[dict, dict]] = []
+    open_groups: set[str] = set()  # the groups shown in this pass
     for field in ordered:
+        if field.get("type") == GROUP_TYPE:
+            state = formrules.apply_rules(field, kept, formrules.initial_state(field))
+            if state["visible"] and _is_visible(field, kept, known):
+                open_groups.add(field["key"])
+            continue
+        if isinstance(field.get("group"), str) and field["group"] not in open_groups:
+            kept.pop(field["key"], None)  # its group is hidden: it drops its value like a field hidden by its own rules
+            continue
         own = {field["key"]: values[field["key"]]} if field["key"] in values else {}
         state = formrules.apply_rules(
             field, {**kept, **own}, formrules.initial_state(field)
@@ -800,18 +931,7 @@ def _pass(ordered: list[dict], values: dict, known: list[str], kept: dict) -> li
         kept.pop(field["key"], None)
         if state["visible"] and _is_visible(field, kept, known):
             shown.append((field, state))
-            if state["fill"] is not None:  # a rule fills the field: its value is the rule's, whatever was sent
-                kept[field["key"]] = formrules.fill_value(field, state["fill"])
-            elif "compute" in field:  # a calculated field: the server's result, never what was sent
-                value = formcalc.value_for(field["type"], formcalc.evaluate(field["compute"], kept))
-                if value is not None:
-                    kept[field["key"]] = value
-            elif field["key"] in values:
-                kept[field["key"]] = values[field["key"]]
-                if field["type"] == "custom":  # the control's own rules: hidden and calculated sub-values, blank lines
-                    normal, problem = formcontrols.process(field, values[field["key"]])
-                    if not problem:  # otherwise keep what was sent: the validation below reports the problem
-                        kept[field["key"]] = normal
+            _keep_value(field, state, values, kept)
     return shown
 
 
@@ -823,7 +943,8 @@ def field_states(definition: dict, values: dict) -> tuple[dict, list[tuple[dict,
     fields = list(data_fields(definition))
     known = [f["key"] for f in fields]
     rank = {f["key"]: i for i, f in enumerate(fields)}
-    ordered = evaluation_order(fields)
+    groups = [f for f in iter_fields(definition) if f.get("type") == GROUP_TYPE]
+    ordered = evaluation_order([*groups, *fields]) if groups else evaluation_order(fields)
     shown: list[tuple[dict, dict]] = []
     for _ in range(MAX_PASSES):
         before = (dict(kept), [f["key"] for f, _ in shown])

@@ -1,5 +1,6 @@
 import type { JsonSchema } from "../api";
 import { producesOf } from "./controls";
+import { orderedFields } from "./layout";
 import { canHide } from "./rules";
 import { allFields, isBlock, PRODUCES, type FormDefinition, type FormField } from "./types";
 
@@ -52,6 +53,12 @@ export function autoMap(def: FormDefinition, schema: JsonSchema | undefined): In
 }
 
 /** What is wrong with a correspondence, by input (as the server checks it when the workflow is published). */
+/** Is the field in a group that a condition or a rule may hide (the field goes with it)? */
+const groupMayHide = (def: FormDefinition, f: FormField): boolean => {
+  const g = f.group === undefined ? undefined : orderedFields(def).find((x) => x.type === "group" && x.key === f.group);
+  return g !== undefined && Boolean(g.visible_if || canHide(g));
+};
+
 export function problemsOf(def: FormDefinition, schema: JsonSchema | undefined, map: InputMap | undefined): Record<string, string> {
   const props = schema?.properties ?? {};
   const required = new Set(schema?.required ?? []);
@@ -70,7 +77,7 @@ export function problemsOf(def: FormDefinition, schema: JsonSchema | undefined, 
     if (!f) { out[name] = `Le champ « ${key} » n'existe pas (ou plus) dans ce formulaire.`; continue; }
     const have = produces(f);
     if (!compatible(wanted(prop), have)) out[name] = `L'entrée attend « ${wanted(prop)} » ; ce champ produit « ${have} ».`;
-    else if (required.has(name) && (f.visible_if || canHide(f))) out[name] = "Une entrée obligatoire ne peut pas être masquée par une règle.";
+    else if (required.has(name) && (f.visible_if || canHide(f) || groupMayHide(def, f))) out[name] = "Une entrée obligatoire ne peut pas être masquée par une règle.";
   }
   return out;
 }
